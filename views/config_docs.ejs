@@ -60,7 +60,7 @@ end</pre>
 Content-Type: application/x-www-form-urlencoded
 X-Config-Key: &lt;CGT_CFG_KEY&gt;
 
-uid=976115&amp;script=PNB&amp;config=PNBCFG1%3BPosisi_x%3D98%3B...</pre>
+uid=976115&amp;script=PNBV1&amp;config=PNBCFG1%3BPosisi_x%3D98%3B...</pre>
       <div class="table-scroll">
         <table class="table">
           <thead><tr><th>Balasan</th><th>Arti</th></tr></thead>
@@ -77,18 +77,24 @@ uid=976115&amp;script=PNB&amp;config=PNBCFG1%3BPosisi_x%3D98%3B...</pre>
       </div>
       <p>Aturan validasi server: prefix wajib <code>^[A-Z][A-Z0-9_]{2,15};</code> (contoh <code>PNBCFG1;</code>), maksimal 8192 karakter, tanpa karakter NUL. Isi field sepenuhnya divalidasi parser milik script.</p>
 
-      <p><strong>Load ulang manual (opsional):</strong> tombol <em>Load dari Web</em> di skrip memanggil endpoint ini untuk menarik config terbaru tanpa menunggu run berikutnya.</p>
-      <pre class="code-block">GET /api/config?uid=976115&amp;script=PNB
-X-Config-Key: &lt;CGT_CFG_KEY&gt;
-
-200: PNBCFG1;Posisi_x=98;...
-ERROR:not_found      (slot kosong)
-ERROR:invalid_key    (secret dirotasi)
-ERROR:rate_limited   (lebih dari 10 request/menit)</pre>
     </section>
 
     <section class="panel prose">
-      <h2>4. Snippet Save di Lua</h2>
+      <h2>4. Endpoint Load</h2>
+      <p>Load otomatis tidak memakai endpoint ini — server sudah menyuntik config ke slot saat <code>/api/verify</code>. Endpoint ini hanya untuk tombol <em>Load dari Web</em> yang menarik config terbaru tanpa menunggu run berikutnya.</p>
+      <pre class="code-block">GET /api/config?uid=976115&amp;script=PNBV1
+X-Config-Key: &lt;CGT_CFG_KEY&gt;
+
+200: PNBCFG1;Posisi_x=98;...
+ERROR:invalid_key      (secret dirotasi)
+ERROR:not_found        (slot kosong / UID tidak ada)
+ERROR:script_mismatch  (script tidak terdaftar untuk UID)
+ERROR:rate_limited     (lebih dari 10 request/menit)</pre>
+      <p>Rate limit dihitung gabungan save + load: 10 request/menit per IP.</p>
+    </section>
+
+    <section class="panel prose">
+      <h2>5. Snippet Save di Lua</h2>
       <p><code>MakeRequest</code> tidak boleh dipanggil dari hook/callback UI. Pakai flag, lalu eksekusi dari main loop — pola yang sama dengan test webhook.</p>
       <pre class="code-block">-- dekat state UI
 local pendingWebSave = false
@@ -131,7 +137,7 @@ end</pre>
     </section>
 
     <section class="panel prose">
-      <h2>5. Checklist patch script baru</h2>
+      <h2>6. Checklist patch script baru</h2>
       <ol>
         <li>Pastikan ada slot <code>local NAMA_SAVED_CONFIG = ""</code> (atau <code>''</code> / <code>[[]]</code>) di top-level, dan kode auto-apply-nya berjalan saat nilai tidak kosong.</li>
         <li>Buat serializer + parser config yang deterministik (mis. <code>NAMECFG1;k=v;k=v</code>), dengan validasi angka/enum/min-max.</li>
@@ -144,7 +150,7 @@ end</pre>
     </section>
 
     <section class="panel prose">
-      <h2>6. Catatan keamanan</h2>
+      <h2>7. Catatan keamanan</h2>
       <ul>
         <li>Kunci HMAC di-scope ke satu UID+script; bocor dari satu script tidak membuka slot buyer lain.</li>
         <li>Endpoint menolak UID banned dan script yang tidak ada di daftar UID tersebut.</li>
@@ -154,7 +160,7 @@ end</pre>
     </section>
 
     <section class="panel prose">
-      <h2>7. Prompt untuk AI Tools</h2>
+      <h2>8. Prompt untuk AI Tools</h2>
       <p>Tempel prompt ini ke AI coding tool saat ingin mem-patch script CGT baru. Ganti <code>NAMA</code> dengan prefix script.</p>
       <pre class="code-block">PROMPT — Patch Script CGT: Save &amp; Load Config via Panel
 
