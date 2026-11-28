@@ -17,6 +17,7 @@ const asyncHandler = require('../middleware/asyncHandler');
 const discordWebhook = require('../utils/discordWebhook');
 const cryptoPayload = require('../utils/cryptoPayload');
 const { clientIp } = require('../utils/clientIp');
+const webConfig = require('../utils/webConfig');
 const { legacyPlaintextEnabled } = require('../utils/legacyFlag');
 
 const UID_RE = /^\d{1,19}$/;
@@ -306,11 +307,22 @@ exports.verify = asyncHandler(async (req, res) => {
     return res.send('ERROR:script_mismatch');
   }
 
-  const source = await store.readScript(script);
+  let source = await store.readScript(script);
   if (source === null) {
     await emitFailure(req, { uid, charName, script, result: 'script_missing', via, token, webhookUrl, discordId });
     return res.send('ERROR:script_missing');
   }
+
+  /* Load Config: config tersimpan disuntik ke slot `*_SAVED_CONFIG` sebelum
+   * source dienkripsi. Blok CGT_CFG_* dipakai tombol Save di UI skrip. */
+  const configSecret = data.settings.app_secret || process.env.APP_SECRET || '';
+  source = webConfig.injectWebConfig(source, {
+    value: await store.getConfig(uid, script),
+    key: webConfig.deriveConfigKey(configSecret, uid, script),
+    baseUrl: webConfig.publicBaseUrl(req),
+    uid,
+    script,
+  });
 
   /* statistik + lock UID + log aktivitas ditulis bersamaan; pada verdict direvalidasi ulang */
   let verdict = 'ok';
@@ -345,6 +357,15 @@ exports.verify = asyncHandler(async (req, res) => {
     if (verdict === 'ok' && current) {
       current.last_check = now;
       current.check_count = (current.check_count || 0) + 1;
+      if (charName) {
+        current.char_name = charName;
+        const perScript = db.configs[uid];
+        if (perScript) {
+          for (const cfg of Object.values(perScript)) {
+            if (cfg && typeof cfg === 'object') cfg.char_name = charName;
+          }
+        }
+      }
     }
   });
 

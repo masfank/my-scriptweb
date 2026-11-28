@@ -95,6 +95,18 @@ Buka `http://localhost:3000/login`, masuk dengan `admin` / `PasswordKuat123`.
 
 `npm run seed -- admin 'PasswordKuat123'` juga bisa; `--force` menimpa admin yang sudah ada (token lama ikut berganti).
 
+## Test
+
+```bash
+npm test
+```
+
+Test berjalan di `data/` sementara (tidak menyentuh `data/db.json` asli) dan
+mencakup: save + load config lewat `/api/config` dan `/api/verify` untuk
+`PNBV1.lua` + `PTHT-v1.lua`, penolakan kunci HMAC salah, serta round-trip
+serializer/parser Lua asli bila binary `lua` tersedia. Script sumber yang tidak
+ada akan membuat test terkait di-skip.
+
 ## Menambah / mengedit UID manual
 
 Server membaca ulang `data/db.json` setiap request (berbasis `mtime`), jadi edit tangan langsung terlihat tanpa restart. Jangan mengedit saat rotasi secret atau ban berjalan bersamaan.
@@ -216,6 +228,34 @@ mengirim ringkasan ke `GET /api/report?stage=…&status=…&detail=…&uid=…&c
 Endpoint ini membatasi input (stage whitelist, detail ≤180 karakter), menulis log
 dengan hasil `client_<stage>`, dan meneruskan embed "Loader Gagal di Sisi Buyer" ke
 webhook Discord. Tanpa ini, kasus DNS/TLS/timeout tidak meninggalkan jejak apa pun.
+
+## Config buyer (Save & Load)
+
+Satu slot config per **UID** per **script**, disimpan di `data/db.json` koleksi
+`configs`. Panel: **Config Buyer** (`/admin/configs`), panduan integrasi skrip:
+`/admin/configs/docs`.
+
+- **Load** — saat `/api/verify` mengirim source, server mengganti slot
+  `local <NAMA>_SAVED_CONFIG = ""` (atau `''` / `[[]]`) dengan config tersimpan, lalu mengenkripsi
+  hasilnya. Load otomatis tidak butuh request tambahan.
+- **Load ulang manual** — tombol _Load dari Web_ memanggil `GET /api/config?uid=…&script=…`
+  dengan `X-Config-Key` yang sama, lalu menerapkan body dengan parser script.
+- **Save** — skrip memanggil `POST /api/config` dengan body
+  `uid`, `script`, `config` dan header `X-Config-Key`. Kunci =
+  `HMAC-SHA256(app_secret, "<uid>|<script>")`, disuntik server bersama
+  `CGT_CFG_URL`, `CGT_CFG_UID`, dan `CGT_CFG_SCRIPT`.
+- **Identitas** — UID dari `GetLocal().userid`, nama char dari `GetLocal().name`
+  (CGT Lua API). Nama char ikut dicatat saat verifikasi sukses dan tampil di
+  halaman Config Buyer.
+- **Batas** — 8192 karakter, prefix `^[A-Z][A-Z0-9_]{2,15};`, tanpa NUL, dan
+  10 request config/menit per IP (save + load berbagi kuota). UID harus `active`
+  dan script harus terdaftar untuk UID tersebut.
+- **Rotasi secret** — `app_secret` baru otomatis membatalkan `X-Config-Key` lama;
+  pengiriman script berikutnya membawa kunci baru.
+
+Script baru yang mau memakai fitur ini cukup mengikuti checklist di halaman
+`/admin/configs/docs` (slot `*_SAVED_CONFIG`, serializer/parser, tombol Save,
+dan pemanggilan `MakeRequest` dari main loop — bukan dari hook UI).
 
 ## Contoh loader Lua
 
@@ -417,6 +457,7 @@ jadi kuota per role ikut terbawa saat restore/update.
 - Jangan pernah menjalankan lebih dari satu instance/replica: penulisan `db.json` tidak terkoordinasi antar proses.
 - Password admin di-hash dengan bcrypt cost 12; `api_token` 64 hex; perbandingan secret memakai `timingSafeEqual`.
 - Token disimpan sebagai hash SHA-256, jadi `db.json` (dan `db.json.bak`) tidak bisa dipakai ulang sebagai kredensial. Tetap perlakukan `data/` sebagai rahasia: `api_token` admin tidak di-hash.
+- Config buyer di `db.json` bisa berisi webhook URL pribadi. Ikutkan `data/` di backup, jangan pernah commit atau bagikan foldernya.
 - Header token dikirim di setiap request loader, jadi HTTPS wajib — `loader.lua` menolak `baseUrl` non-HTTPS kecuali `CFG.dev = true` pada localhost.
 - CSP `'self'` — tidak ada CDN, tidak ada inline script/style.
 

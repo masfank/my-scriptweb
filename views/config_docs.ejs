@@ -1,0 +1,194 @@
+<%- include('partials/head', { title: title }) %>
+<div class="app-shell">
+  <%- include('partials/nav', { admin: admin, active: 'configs' }) %>
+
+  <main class="main-content">
+    <header class="page-bar">
+      <div class="page-bar-title">
+        <h1>Dokumentasi Config Buyer</h1>
+        <p class="page-bar-sub">Kontrak Save &amp; Load Config versi server. Ikuti bagian ini saat mem-patch script Lua baru.</p>
+      </div>
+      <div class="page-bar-actions">
+        <a class="btn" href="/admin/configs">← Config Buyer</a>
+      </div>
+    </header>
+
+    <section class="panel prose">
+      <h2>Ringkasan</h2>
+      <p>Satu slot config per <strong>UID</strong> per <strong>script</strong>, disimpan di server (<code>data/db.json</code>). Tidak ada penyimpanan lokal: CGT tidak menyediakan <code>io</code>/<code>dofile</code>, jadi server adalah satu-satunya persistensi.</p>
+      <ul>
+        <li><strong>Load otomatis</strong> — saat loader memanggil <code>/api/verify</code>, server menyuntik config tersimpan ke slot <code>*_SAVED_CONFIG</code> di dalam source sebelum dienkripsi.</li>
+        <li><strong>Save manual</strong> — tombol Save di UI skrip mengirim <code>POST /api/config</code> dengan kunci HMAC yang juga disuntik server. Tidak perlu token buyer di dalam script.</li>
+        <li><strong>Identitas</strong> — UID dari <code>GetLocal().userid</code>, nama char dari <code>GetLocal().name</code> (dokumentasi CGT bagian data game). Nama char ikut tercatat saat verifikasi sukses.</li>
+      </ul>
+    </section>
+
+    <section class="panel prose">
+      <h2>1. Slot di script</h2>
+      <p>Script harus punya deklarasi slot di top-level dengan nilai awal string kosong. Ketiga bentuk ini diterima:</p>
+      <pre class="code-block">local NAMA_SAVED_CONFIG = ""
+local NAMA_SAVED_CONFIG = ''
+local NAMA_SAVED_CONFIG = [[]]</pre>
+      <p>Server mendeteksi pola <code>local &lt;NAMA&gt;_SAVED_CONFIG = &lt;string kosong&gt;</code> di awal baris (komentar <code>-- local ...</code> tidak dihitung). Nama bebas: <code>PNB_SAVED_CONFIG</code>, <code>PTHT_SAVED_CONFIG</code>, <code>FARM_SAVED_CONFIG</code>, dst. Script yang sudah punya mekanisme auto-apply cukup memanggil parser-nya saat nilai ini tidak kosong.</p>
+      <p>Nama script tidak dipaksa server: pakai nama yang sama di whitelist dan file, termasuk nama seperti <code>PNBV1</code> atau <code>PTHT-v1</code>. Slot <code>*_SAVED_CONFIG</code> tetap dideteksi apa pun nama filenya.</p>
+      <pre class="code-block">if NAMA_SAVED_CONFIG ~= "" then
+  local ok, detail = applyMyConfig(NAMA_SAVED_CONFIG)
+  LogToConsole(ok and "config web dimuat" or ("config gagal: " .. tostring(detail)))
+end</pre>
+    </section>
+
+    <section class="panel prose">
+      <h2>2. Variabel yang disuntik server</h2>
+      <p>Blok ini ditambahkan tepat di atas deklarasi slot, hanya jika slot terdeteksi. Jangan buat variabel dengan nama yang sama di script.</p>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>Global</th><th>Isi</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">CGT_CFG_URL</td><td><code>https://panelmu/api/config</code></td></tr>
+            <tr><td class="mono">CGT_CFG_KEY</td><td>HMAC-SHA256(app_secret, "uid|script"), 64 hex. Hanya bisa menulis slot UID+script itu.</td></tr>
+            <tr><td class="mono">CGT_CFG_UID</td><td>UID yang sedang memakai script.</td></tr>
+            <tr><td class="mono">CGT_CFG_SCRIPT</td><td>Nama script yang sedang dijalankan.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Kunci ini <strong>bukan</strong> token buyer dan tidak bisa dipakai untuk verifikasi lisensi. Rotasi <code>app_secret</code> membatalkan kunci lama; script yang sedang berjalan gagal save sampai run berikutnya.</p>
+    </section>
+
+    <section class="panel prose">
+      <h2>3. Endpoint Save</h2>
+      <pre class="code-block">POST /api/config
+Content-Type: application/x-www-form-urlencoded
+X-Config-Key: &lt;CGT_CFG_KEY&gt;
+
+uid=976115&amp;script=PNB&amp;config=PNBCFG1%3BPosisi_x%3D98%3B...</pre>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>Balasan</th><th>Arti</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">OK:saved</td><td>Config tersimpan.</td></tr>
+            <tr><td class="mono">ERROR:invalid_key</td><td>Kunci tidak cocok / secret sudah dirotasi.</td></tr>
+            <tr><td class="mono">ERROR:not_found</td><td>UID tidak ada atau sedang banned.</td></tr>
+            <tr><td class="mono">ERROR:script_mismatch</td><td>Script tidak terdaftar untuk UID itu.</td></tr>
+            <tr><td class="mono">ERROR:bad_config</td><td>Kosong, prefix salah, atau mengandung NUL.</td></tr>
+            <tr><td class="mono">ERROR:config_too_large</td><td>Lebih dari 8192 karakter.</td></tr>
+            <tr><td class="mono">ERROR:rate_limited</td><td>Lebih dari 10 request config/menit per IP (save + load).</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Aturan validasi server: prefix wajib <code>^[A-Z][A-Z0-9_]{2,15};</code> (contoh <code>PNBCFG1;</code>), maksimal 8192 karakter, tanpa karakter NUL. Isi field sepenuhnya divalidasi parser milik script.</p>
+
+      <p><strong>Load ulang manual (opsional):</strong> tombol <em>Load dari Web</em> di skrip memanggil endpoint ini untuk menarik config terbaru tanpa menunggu run berikutnya.</p>
+      <pre class="code-block">GET /api/config?uid=976115&amp;script=PNB
+X-Config-Key: &lt;CGT_CFG_KEY&gt;
+
+200: PNBCFG1;Posisi_x=98;...
+ERROR:not_found      (slot kosong)
+ERROR:invalid_key    (secret dirotasi)
+ERROR:rate_limited   (lebih dari 10 request/menit)</pre>
+    </section>
+
+    <section class="panel prose">
+      <h2>4. Snippet Save di Lua</h2>
+      <p><code>MakeRequest</code> tidak boleh dipanggil dari hook/callback UI. Pakai flag, lalu eksekusi dari main loop — pola yang sama dengan test webhook.</p>
+      <pre class="code-block">-- dekat state UI
+local pendingWebSave = false
+
+local function urlEncode(s)
+  return (tostring(s or ""):gsub("([^%w%-_%.~])", function(c)
+    return string.format("%%%02X", string.byte(c))
+  end))
+end
+
+-- dipanggil dari main loop, BUKAN dari Script.On/AddHook
+local function servicePendingWebSave()
+  if not pendingWebSave then return end
+  pendingWebSave = false
+
+  if type(MakeRequest) ~= "function" or type(CGT_CFG_URL) ~= "string" or CGT_CFG_URL == "" then
+    showToast("Config web tidak tersedia")
+    return
+  end
+
+  local body = "uid=" .. tostring(CGT_CFG_UID)
+    .. "&amp;script=" .. tostring(CGT_CFG_SCRIPT)
+    .. "&amp;config=" .. urlEncode(serializeMyConfig())
+
+  local headers = { ["Content-Type"] = "application/x-www-form-urlencoded" }
+  if CGT_CFG_KEY and CGT_CFG_KEY ~= "" then
+    headers["X-Config-Key"] = CGT_CFG_KEY
+  end
+
+  local ok, res = pcall(MakeRequest, CGT_CFG_URL, "POST", headers, body, 10000)
+  if ok and type(res) == "table" and not res.error
+     and tostring(res.content or ""):find("OK:saved", 1, true) then
+    showToast("Config tersimpan di web")
+  else
+    showToast("Gagal simpan config")
+    LogToConsole("`4[config] save gagal: " .. tostring(type(res) == "table" and (res.status or res.error) or res))
+  end
+end</pre>
+      <p>Di tombol Save UI cukup set <code>pendingWebSave = true</code>, lalu panggil <code>servicePendingWebSave()</code> di loop utama (dekat <code>servicePendingWebhookTest()</code> / <code>serviceWebhook()</code>).</p>
+    </section>
+
+    <section class="panel prose">
+      <h2>5. Checklist patch script baru</h2>
+      <ol>
+        <li>Pastikan ada slot <code>local NAMA_SAVED_CONFIG = ""</code> (atau <code>''</code> / <code>[[]]</code>) di top-level, dan kode auto-apply-nya berjalan saat nilai tidak kosong.</li>
+        <li>Buat serializer + parser config yang deterministik (mis. <code>NAMECFG1;k=v;k=v</code>), dengan validasi angka/enum/min-max.</li>
+        <li>Tambahkan tombol <strong>Save ke Web</strong> di editor config, set flag pending.</li>
+        <li>Opsional: tombol <strong>Load dari Web</strong> memanggil <code>GET /api/config</code> lalu menerapkan body dengan parser yang sama.</li>
+        <li>Tambahkan <code>servicePendingWebSave()</code> di main loop, bukan di callback UI.</li>
+        <li>Uji: save → cek halaman <a href="/admin/configs">Config Buyer</a> → jalankan ulang script → nilai harus kembali.</li>
+        <li>Pastikan config tidak berisi data yang tidak boleh terlihat admin (webhook pribadi akan tersimpan; gunakan masked view di panel).</li>
+      </ol>
+    </section>
+
+    <section class="panel prose">
+      <h2>6. Catatan keamanan</h2>
+      <ul>
+        <li>Kunci HMAC di-scope ke satu UID+script; bocor dari satu script tidak membuka slot buyer lain.</li>
+        <li>Endpoint menolak UID banned dan script yang tidak ada di daftar UID tersebut.</li>
+        <li><code>data/db.json</code> kini menyimpan config buyer (bisa berisi webhook URL). Perlakukan folder <code>data/</code> sebagai rahasia dan ikutkan di backup.</li>
+        <li>Rotasi <code>app_secret</code> dari halaman Secret otomatis mengganti kunci di pengiriman script berikutnya.</li>
+      </ul>
+    </section>
+
+    <section class="panel prose">
+      <h2>7. Prompt untuk AI Tools</h2>
+      <p>Tempel prompt ini ke AI coding tool saat ingin mem-patch script CGT baru. Ganti <code>NAMA</code> dengan prefix script.</p>
+      <pre class="code-block">PROMPT — Patch Script CGT: Save &amp; Load Config via Panel
+
+Konteks:
+- Script Lua CGT v1.5.1+, sandbox tanpa io/require/dofile/load.
+- Panel web menyimpan config per UID per script.
+- Server menyuntik global: CGT_CFG_URL, CGT_CFG_KEY, CGT_CFG_UID, CGT_CFG_SCRIPT.
+- Slot wajib di script: local NAMA_SAVED_CONFIG = ""   (boleh '' atau [[]])
+- Load otomatis: server mengganti nilai slot saat source dikirim. Jangan fetch config saat start.
+
+Kontrak Save (jangan diubah):
+- POST CGT_CFG_URL
+- Header: Content-Type: application/x-www-form-urlencoded, X-Config-Key: CGT_CFG_KEY
+- Body: uid=CGT_CFG_UID&amp;script=CGT_CFG_SCRIPT&amp;config=urlEncode(serializeConfig())
+- Sukses: HTTP 200 dengan body OK:saved
+
+Tugas:
+1. Buat serializer + parser config deterministik berprefix (mis. NAMACFG1;k=v;k=v), dengan validasi tipe, range, dan enum.
+2. Pastikan script auto-apply slot *_SAVED_CONFIG saat start.
+3. Tambah tombol Save ke Web di editor config; handler hanya set flag pending.
+4. Tambah servicePendingWebSave() dan panggil dari main loop (dekat service webhook), bukan dari hook/OnUI.
+5. Kirim dengan MakeRequest(CGT_CFG_URL, "POST", headers, body, 10000); cek content mengandung OK:saved.
+6. Opsional: tombol Load dari Web memanggil MakeRequest(CGT_CFG_URL .. "?uid=..&script=..", "GET", headers, "", 10000), lalu apply body hasilnya.
+7. Jangan menyimpan token buyer, jangan menambah dependency, jangan ubah kontrak server.
+
+Batasan CGT:
+- MakeRequest tidak tersedia di hook/callback; hanya dari main thread.
+- Tidak ada file I/O; jangan pakai io/dofile.
+- UID dan nama char: GetLocal().userid dan GetLocal().name.
+
+Output:
+- Kode/diff lengkap yang bisa langsung ditempel, tanpa stub atau TODO.
+- Sebutkan lokasi tombol UI dan titik pemanggilan di main loop.</pre>
+    </section>
+  </main>
+</div>
+<%- include('partials/foot') %>

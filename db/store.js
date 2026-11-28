@@ -13,6 +13,7 @@
 
 const fs = require('fs/promises');
 const path = require('path');
+const { MAX_CONFIG_LEN } = require('../utils/webConfig');
 
 const dataDir = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
@@ -37,7 +38,15 @@ class StoreError extends Error {
 }
 
 function emptyData() {
-  return { whitelist: {}, scripts: {}, admins: {}, settings: {}, tokens: {}, buyers: {} };
+  return {
+    whitelist: {},
+    scripts: {},
+    admins: {},
+    settings: {},
+    tokens: {},
+    buyers: {},
+    configs: {},
+  };
 }
 
 function isPlainObject(value) {
@@ -88,6 +97,9 @@ function validateShape(data) {
     }
     if (entry.discord_id !== undefined && typeof entry.discord_id !== 'string') {
       fail(`whitelist["${uid}"].discord_id harus string`);
+    }
+    if (entry.char_name !== undefined && typeof entry.char_name !== 'string') {
+      fail(`whitelist["${uid}"].char_name harus string`);
     }
   }
 
@@ -213,6 +225,30 @@ function validateShape(data) {
     }
   }
 
+  /* config buyer per UID per script: { "<uid>": { "<script>": { value, ... } } } */
+  if (data.configs === undefined) data.configs = {};
+  if (!isPlainObject(data.configs)) fail('configs bukan object');
+  for (const [uid, perScript] of Object.entries(data.configs)) {
+    if (!/^\d{1,19}$/.test(uid)) fail(`configs key "${uid}" bukan UID numerik`);
+    if (!isPlainObject(perScript)) fail(`configs["${uid}"] bukan object`);
+    for (const [script, cfg] of Object.entries(perScript)) {
+      if (!NAME_RE.test(script)) fail(`configs["${uid}"] key "${script}" bukan nama script valid`);
+      if (!isPlainObject(cfg)) fail(`configs["${uid}"]["${script}"] bukan object`);
+      if (typeof cfg.value !== 'string' || cfg.value === '') {
+        fail(`configs["${uid}"]["${script}"].value harus string tidak kosong`);
+      }
+      if (cfg.value.length > MAX_CONFIG_LEN) {
+        fail(`configs["${uid}"]["${script}"].value melebihi ${MAX_CONFIG_LEN} karakter`);
+      }
+      if (cfg.updated_at !== undefined && typeof cfg.updated_at !== 'string') {
+        fail(`configs["${uid}"]["${script}"].updated_at harus string`);
+      }
+      if (cfg.char_name !== undefined && typeof cfg.char_name !== 'string') {
+        fail(`configs["${uid}"]["${script}"].char_name harus string`);
+      }
+    }
+  }
+
   /* logs dipisah ke data/logs/YYYY-MM-DD.json agar db.json tetap ramping */
   if (data.logs !== undefined) delete data.logs;
 
@@ -334,6 +370,15 @@ async function deleteScript(name) {
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
   }
+}
+
+/** Config tersimpan untuk satu UID+script, atau null. */
+async function getConfig(uid, script) {
+  const data = await read();
+  const perScript = data.configs[uid];
+  if (!perScript) return null;
+  const cfg = perScript[script];
+  return cfg && typeof cfg.value === 'string' ? cfg.value : null;
 }
 
 async function listScripts() {
@@ -503,6 +548,7 @@ module.exports = {
   read,
   update,
   readScript,
+  getConfig,
   listScripts,
   writeScript,
   deleteScript,

@@ -1,0 +1,94 @@
+<%- include('partials/head', { title: title }) %>
+<div class="app-shell">
+  <%- include('partials/nav', { admin: admin, active: 'configs' }) %>
+
+  <main class="main-content">
+    <%- include('partials/banner', { msg: msg, err: err }) %>
+
+    <header class="page-bar">
+      <div class="page-bar-title">
+        <h1>Config Buyer</h1>
+        <p class="page-bar-sub">Satu slot per UID per script. Skrip menerima config ini otomatis saat verifikasi; tombol Save di skrip menulis balik lewat <code>/api/config</code>.</p>
+      </div>
+      <div class="page-bar-actions">
+        <a class="btn" href="/admin/configs/docs">Dokumentasi Integrasi</a>
+      </div>
+    </header>
+
+    <section class="metric-strip" aria-label="Ringkasan config">
+      <div class="metric-item">
+        <span class="metric-label">Slot Terisi</span>
+        <span class="metric-val"><%= rows.length %></span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">UID Unik</span>
+        <span class="metric-val"><%= new Set(rows.map(function(r){ return r.uid; })).size %></span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">Script Unik</span>
+        <span class="metric-val"><%= new Set(rows.map(function(r){ return r.script; })).size %></span>
+      </div>
+    </section>
+
+    <% if (rows.length === 0) { %>
+      <section class="panel">
+        <p class="muted">Belum ada config tersimpan. Config akan muncul di sini setelah buyer menekan tombol Save di skrip, atau setelah Admin menyimpan manual.</p>
+      </section>
+    <% } else { %>
+      <section class="panel">
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>UID</th>
+                <th>Nama Char</th>
+                <th>Script</th>
+                <th>Ukuran</th>
+                <th>Update</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% rows.forEach(function(r){ %>
+                <tr>
+                  <td class="mono">
+                    <%= r.uid %>
+                    <% if (r.note) { %><div class="muted"><%= r.note %></div><% } %>
+                  </td>
+                  <td><%= r.char_name || '—' %></td>
+                  <td class="mono"><%= r.script %></td>
+                  <td><%= r.length %> char</td>
+                  <td class="muted"><%= r.updated_at_display %></td>
+                  <td>
+                    <form method="post" action="/admin/configs/<%= r.uid %>/<%= encodeURIComponent(r.script) %>/delete" data-confirm="Hapus config <%= r.script %> untuk UID <%= r.uid %>?" data-confirm-title="Hapus Config">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <button type="submit" class="btn btn-sm btn-danger">Hapus</button>
+                    </form>
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="6">
+                    <details>
+                      <summary class="muted">Lihat / edit config <%= r.script %> — UID <%= r.uid %></summary>
+                      <form method="post" action="/admin/configs/<%= r.uid %>/<%= encodeURIComponent(r.script) %>" class="form">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                        <div class="field-group">
+                          <label class="field-label" for="cfg-<%= r.uid %>-<%= r.script %>">Config string</label>
+                          <textarea id="cfg-<%= r.uid %>-<%= r.script %>" name="config" rows="5" class="input-control mono" spellcheck="false"><%= r.value %></textarea>
+                        </div>
+                        <div class="form-actions">
+                          <button type="submit" class="btn btn-primary">Simpan Config</button>
+                        </div>
+                      </form>
+                    </details>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    <% } %>
+  </main>
+</div>
+<%- include('partials/foot') %>

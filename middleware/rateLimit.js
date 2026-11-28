@@ -36,4 +36,15 @@ const reportLimiter = rateLimit({
   },
 });
 
-module.exports = { verifyLimiter, loginLimiter, reportLimiter };
+/* Save config dari skrip buyer. Satu save = satu tulis db.json. */
+const configLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler(req, res) {
+    res.status(429).type('text/plain').send('ERROR:rate_limited');
+  },
+});
+
+module.exports = { verifyLimiter, loginLimiter, reportLimiter, configLimiter };

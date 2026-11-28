@@ -15,6 +15,7 @@ const users = require('../controllers/userController');
 const backup = require('../controllers/backupController');
 const bot = require('../controllers/botController');
 const loaderGen = require('../controllers/loaderGenController');
+const configs = require('../controllers/configController');
 
 const router = express.Router();
 
@@ -129,6 +130,12 @@ router.post('/api/bot/remove', bot.removeUid);
 /* webhook discord untuk history eksekusi buyer (khusus Admin) */
 router.post('/webhook', requireOwner, settings.saveWebhook);
 router.post('/webhook/test', requireOwner, settings.testWebhook);
+
+/* config buyer per UID per script (save & load dari skrip) */
+router.get('/configs', configs.list);
+router.get('/configs/docs', configs.docs);
+router.post('/configs/:uid/:name', validateUid, validateName, configs.saveAdmin);
+router.post('/configs/:uid/:name/delete', validateUid, validateName, configs.removeAdmin);
 
 /* riwayat log eksekusi script buyer */
 router.get('/logs', logs.list);
