@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const store = require('../db/store');
 const asyncHandler = require('../middleware/asyncHandler');
+const { MAX_CONFIG_LEN } = require('../utils/webConfig');
 
 const UID_RE = /^\d{1,19}$/;
 const DISCORD_ID_RE = /^\d{15,22}$/;
@@ -54,6 +55,7 @@ exports.exportAll = asyncHandler(async (req, res) => {
     whitelist: data.whitelist || {},
     tokens: data.tokens || {},
     buyers: data.buyers || {},
+    configs: data.configs || {},
     scripts,
     settings: {
       app_secret: data.settings.app_secret || '',
@@ -122,6 +124,8 @@ exports.importAll = asyncHandler(async (req, res) => {
   let tUpd = 0;
   let bAdd = 0;
   let bUpd = 0;
+  let cAdd = 0;
+  let cUpd = 0;
 
   await store.update((db) => {
     for (const [name, meta] of Object.entries(scriptMeta)) {
@@ -219,6 +223,36 @@ exports.importAll = asyncHandler(async (req, res) => {
       }
     }
 
+    if (parsed.configs && typeof parsed.configs === 'object' && !Array.isArray(parsed.configs)) {
+      if (!db.configs || typeof db.configs !== 'object') db.configs = {};
+      for (const [rawUid, perScript] of Object.entries(parsed.configs)) {
+        const uid = String(rawUid || '').trim();
+        if (!UID_RE.test(uid) || !perScript || typeof perScript !== 'object' || Array.isArray(perScript)) continue;
+
+        for (const [rawScript, cfg] of Object.entries(perScript)) {
+          const script = String(rawScript || '').trim();
+          if (!store.isSafeName(script) || !cfg || typeof cfg !== 'object') continue;
+          const val = typeof cfg.value === 'string' ? cfg.value : '';
+          if (!val || val.length > MAX_CONFIG_LEN || val.includes('\u0000')) continue;
+
+          const existed = Boolean(db.configs[uid] && db.configs[uid][script]);
+          if (existed && !overwrite) continue;
+
+          if (!db.configs[uid]) db.configs[uid] = {};
+          const entry = {
+            value: val,
+            updated_at: typeof cfg.updated_at === 'string' && cfg.updated_at ? cfg.updated_at : now,
+          };
+          if (typeof cfg.char_name === 'string' && cfg.char_name.trim()) {
+            entry.char_name = cfg.char_name.trim().slice(0, 64);
+          }
+          db.configs[uid][script] = entry;
+          if (existed) cUpd++;
+          else cAdd++;
+        }
+      }
+    }
+
     if (includeSettings && parsed.settings && typeof parsed.settings === 'object') {
       if (typeof parsed.settings.discord_webhook === 'string' && (overwrite || !db.settings.discord_webhook)) {
         db.settings.discord_webhook = parsed.settings.discord_webhook.trim();
@@ -262,6 +296,6 @@ exports.importAll = asyncHandler(async (req, res) => {
 
   return back(
     'ok',
-    `Import universal selesai — Whitelist: +${wAdd}/${wUpd} timpa, Token: +${tAdd}/${tUpd} timpa, Kuota Buyer: +${bAdd}/${bUpd} timpa, Script: +${sAdd}/${sUpd} timpa.`
+    `Import universal selesai — Whitelist: +${wAdd}/${wUpd} timpa, Token: +${tAdd}/${tUpd} timpa, Kuota Buyer: +${bAdd}/${bUpd} timpa, Config Buyer: +${cAdd}/${cUpd} timpa, Script: +${sAdd}/${sUpd} timpa.`
   );
 });
