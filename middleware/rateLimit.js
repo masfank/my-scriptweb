@@ -47,4 +47,15 @@ const configLimiter = rateLimit({
   },
 });
 
-module.exports = { verifyLimiter, loginLimiter, reportLimiter, configLimiter };
+/* Halaman portal buyer (/buyer). */
+const buyerLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler(req, res) {
+    res.status(429).type('text/plain').send('Terlalu banyak permintaan. Coba lagi sebentar.');
+  },
+});
+
+module.exports = { verifyLimiter, loginLimiter, reportLimiter, configLimiter, buyerLimiter };

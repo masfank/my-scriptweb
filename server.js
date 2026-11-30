@@ -15,6 +15,7 @@ const { startDiscordBot, stopDiscordBot } = require('./bot/discordBot');
 const publicRoutes = require('./routes/public');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
+const buyerRoutes = require('./routes/buyer');
 
 /* Versi aset = hash isi file. Query string di view ikut berubah setiap kali
  * admin.js/admin.css diedit, jadi browser tidak memakai salinan cache lama. */
@@ -65,6 +66,7 @@ function createApp(sessionSecret) {
   app.set('views', path.join(__dirname, 'views'));
   app.locals.adminJsVersion = assetVersion('public/js/admin.js');
   app.locals.adminCssVersion = assetVersion('public/css/admin.css');
+  app.locals.buyerCssVersion = assetVersion('public/css/buyer.css');
 
   app.use(express.urlencoded({ extended: false, limit: '5mb' }));
   app.use(express.json({ limit: '1mb' }));
@@ -91,6 +93,7 @@ function createApp(sessionSecret) {
 
   app.use(authRoutes);
   app.use('/admin', adminRoutes);
+  app.use('/buyer', buyerRoutes);
 
   app.get('/', (req, res) => res.redirect('/admin'));
 

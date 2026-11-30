@@ -1,0 +1,162 @@
+<%- include('partials/head', { title: title }) %>
+<link rel="stylesheet" href="/css/buyer.css?v=<%= buyerCssVersion %>">
+
+<main class="buyer-shell">
+  <header class="buyer-header">
+    <div class="buyer-brand">
+      <span class="brand-mark" aria-hidden="true">LU</span>
+      <span>Portal Setting Buyer</span>
+    </div>
+    <% if (step === 'editor') { %>
+      <a class="btn btn-sm" href="/buyer">Ganti UID</a>
+    <% } %>
+  </header>
+
+  <%- include('partials/banner', { msg: msg, err: err }) %>
+
+  <% if (step === 'lookup') { %>
+    <section class="buyer-card">
+      <h1>Masukkan UID Akun</h1>
+      <p class="buyer-sub">Cek role script yang terdaftar di UID kamu dan atur settingan dengan mudah tanpa edit file <code>.lua</code>.</p>
+      <form method="get" action="/buyer" class="buyer-lookup-form">
+        <input
+          type="text"
+          name="uid"
+          class="input-control mono"
+          inputmode="numeric"
+          pattern="\d{1,19}"
+          maxlength="19"
+          value="<%= uid %>"
+          placeholder="Contoh: 123456"
+          autofocus
+          required
+        >
+        <button type="submit" class="btn btn-primary">Cek UID</button>
+      </form>
+    </section>
+  <% } else { %>
+    <section class="buyer-card">
+      <div class="buyer-meta">
+        <div class="buyer-uid-badge">
+          <span>UID: <strong><%= uid %></strong></span>
+          <span class="buyer-status-ok">• Aktif</span>
+        </div>
+        <span class="muted">Role Script: <%= allowedScripts.length %></span>
+      </div>
+
+      <% if (allowedScripts.length === 0) { %>
+        <p class="muted">UID ini belum memiliki role script apa pun. Hubungi admin.</p>
+      <% } else { %>
+        <div class="script-tabs" role="tablist" aria-label="Pilih Script">
+          <% allowedScripts.forEach(function(sc) { %>
+            <a
+              href="/buyer?uid=<%= encodeURIComponent(uid) %>&script=<%= encodeURIComponent(sc) %>"
+              class="script-tab <%= sc === selectedScript ? 'active' : '' %>"
+            ><%= sc %></a>
+          <% }) %>
+        </div>
+      <% } %>
+    </section>
+
+    <% if (selectedScript && !schema) { %>
+      <section class="buyer-card">
+        <h2><%= selectedScript %></h2>
+        <p class="buyer-sub">Script <code><%= selectedScript %></code> belum memiliki form settingan web. Jalankan langsung melalui loader di game.</p>
+      </section>
+    <% } else if (selectedScript && schema && values) { %>
+      <form method="post" action="/buyer/save">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="uid" value="<%= uid %>">
+        <input type="hidden" name="script" value="<%= selectedScript %>">
+
+        <section class="buyer-card">
+          <h2>Setting <%= schema.label %></h2>
+          <p class="buyer-sub">
+            Status config:
+            <% if (hasSaved) { %>
+              <strong>Tersimpan di server</strong> (otomatis dimuat saat run loader).
+            <% } else { %>
+              <strong>Default</strong> (belum pernah disimpan).
+            <% } %>
+          </p>
+        </section>
+
+        <% schema.groups.forEach(function(group, gIdx) { %>
+          <details class="cfg-group" <%= gIdx === 0 ? 'open' : '' %>>
+            <summary class="cfg-group-summary">
+              <span><%= group.title %></span>
+              <span class="cfg-group-count"><%= group.fields.length %> opsi</span>
+            </summary>
+            <div class="cfg-grid">
+              <% group.fields.forEach(function(field) { %>
+                <% const val = values[field.key]; %>
+                <% const inputId = 'f-' + field.key; %>
+                <div class="cfg-field">
+                  <% if (field.kind === 'bool') { %>
+                    <label class="cfg-toggle-row" for="<%= inputId %>">
+                      <span class="cfg-toggle-text">
+                        <span class="cfg-toggle-label"><%= field.label %></span>
+                        <% if (field.hint) { %><span class="cfg-hint"><%= field.hint %></span><% } %>
+                      </span>
+                      <input
+                        id="<%= inputId %>"
+                        type="checkbox"
+                        name="<%= field.key %>"
+                        value="true"
+                        class="cfg-checkbox"
+                        <%= val ? 'checked' : '' %>
+                      >
+                    </label>
+                  <% } else if (field.kind === 'enum') { %>
+                    <label for="<%= inputId %>"><%= field.label %></label>
+                    <select id="<%= inputId %>" name="<%= field.key %>" class="input-control">
+                      <% field.options.forEach(function(opt) { %>
+                        <% const optLabel = (field.optionLabels && field.optionLabels[opt]) ? field.optionLabels[opt] : opt; %>
+                        <option value="<%= opt %>" <%= String(val) === String(opt) ? 'selected' : '' %>><%= optLabel %></option>
+                      <% }) %>
+                    </select>
+                    <% if (field.hint) { %><span class="cfg-hint"><%= field.hint %></span><% } %>
+                  <% } else if (field.kind === 'number') { %>
+                    <label for="<%= inputId %>"><%= field.label %></label>
+                    <input
+                      id="<%= inputId %>"
+                      type="number"
+                      name="<%= field.key %>"
+                      class="input-control mono"
+                      inputmode="numeric"
+                      value="<%= val %>"
+                      <% if (field.min !== undefined) { %>min="<%= field.min %>"<% } %>
+                      <% if (field.max !== undefined) { %>max="<%= field.max %>"<% } %>
+                    >
+                    <% if (field.hint) { %><span class="cfg-hint"><%= field.hint %></span><% } %>
+                  <% } else { %>
+                    <label for="<%= inputId %>"><%= field.label %></label>
+                    <input
+                      id="<%= inputId %>"
+                      type="text"
+                      name="<%= field.key %>"
+                      class="input-control"
+                      value="<%= val %>"
+                      <% if (field.maxLen) { %>maxlength="<%= field.maxLen %>"<% } %>
+                      <% if (field.placeholder) { %>placeholder="<%= field.placeholder %>"<% } %>
+                    >
+                    <% if (field.hint) { %><span class="cfg-hint"><%= field.hint %></span><% } %>
+                  <% } %>
+                </div>
+              <% }) %>
+            </div>
+          </details>
+        <% }) %>
+
+        <div class="buyer-save-bar">
+          <div class="buyer-save-inner">
+            <span class="buyer-save-hint">Setelah disimpan, jalankan ulang loader di game.</span>
+            <button type="submit" class="btn btn-primary buyer-save-btn">Simpan Settingan</button>
+          </div>
+        </div>
+      </form>
+    <% } %>
+  <% } %>
+</main>
+</body>
+</html>
