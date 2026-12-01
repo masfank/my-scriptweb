@@ -22,7 +22,7 @@
       <div class="form-grid">
         <div class="field-group">
           <label class="field-label" for="script-name">Nama Script (tanpa .lua) <span class="req">*</span></label>
-          <input id="script-name" type="text" name="name" value="<%= name %>" class="input-control mono" pattern="[A-Za-z0-9_-]{1,64}" placeholder="autofind" <%= mode === 'edit' ? 'readonly' : 'required' %>>
+          <input id="script-name" type="text" name="name" value="<%= name %>" class="input-control mono" pattern="[A-Za-z0-9_-]{1,64}" placeholder="autofind" required>
         </div>
         <div class="field-group">
           <label class="field-label" for="script-client">Target Client</label>

@@ -117,31 +117,81 @@ exports.saveNew = asyncHandler(async (req, res) => {
 });
 
 exports.update = asyncHandler(async (req, res) => {
-  const name = req.params.name;
-  const client = normalizeClient(req.body.client) || inferScriptClient(name, null);
+  const oldName = req.params.name;
+  const newName = (typeof req.body.name === 'string' ? req.body.name.trim() : '') || oldName;
+  const client = normalizeClient(req.body.client) || inferScriptClient(newName, null);
   const version = (typeof req.body.version === 'string' ? req.body.version.trim() : '') || '1.0.0';
   const source = typeof req.body.source_code === 'string' ? req.body.source_code : '';
-  const editUrl = `/admin/scripts/${encodeURIComponent(name)}`;
+  const editUrl = `/admin/scripts/${encodeURIComponent(oldName)}`;
 
+  if (!store.isSafeName(newName)) {
+    return back(res, editUrl, 'err', 'Nama script: huruf, angka, _ dan - (maks 64)');
+  }
   if (version.length > 32) return back(res, editUrl, 'err', 'Versi maksimal 32 karakter');
   if (!source) return back(res, editUrl, 'err', 'Source tidak boleh kosong');
   if (source.length > MAX_SOURCE) return back(res, editUrl, 'err', 'Source terlalu besar');
 
-  if ((await store.readScript(name)) === null) {
+  if ((await store.readScript(oldName)) === null) {
     return res.status(404).render('error', {
       title: '404',
       status: 404,
-      message: `Script '${name}' tidak ditemukan`,
+      message: `Script '${oldName}' tidak ditemukan`,
     });
   }
 
+  const isRename = newName !== oldName;
+  if (isRename) {
+    const data = await store.read();
+    if (data.scripts[newName] || (await store.readScript(newName)) !== null) {
+      return back(res, editUrl, 'err', `Script '${newName}' sudah ada`);
+    }
+  }
+
   /* file dulu, metadata belakangan: metadata gagal = file tetap terlayani */
-  await store.writeScript(name, source);
+  await store.writeScript(newName, source);
   await store.update((db) => {
-    db.scripts[name] = { client, version, updated_at: new Date().toISOString() };
+    const now = new Date().toISOString();
+    if (isRename) {
+      delete db.scripts[oldName];
+
+      const swapList = (arr) =>
+        Array.isArray(arr)
+          ? Array.from(new Set(arr.map((s) => (s === oldName ? newName : s))))
+          : arr;
+
+      for (const entry of Object.values(db.whitelist || {})) {
+        if (entry && Array.isArray(entry.scripts) && entry.scripts.includes(oldName)) {
+          entry.scripts = swapList(entry.scripts);
+        }
+      }
+      for (const tok of Object.values(db.tokens || {})) {
+        if (tok && tok.bundle === oldName) tok.bundle = newName;
+      }
+      for (const perScript of Object.values(db.configs || {})) {
+        if (perScript && perScript[oldName]) {
+          if (!perScript[newName]) perScript[newName] = perScript[oldName];
+          delete perScript[oldName];
+        }
+      }
+      const bc = db.settings && db.settings.bot_config;
+      if (bc && typeof bc === 'object') {
+        if (Array.isArray(bc.default_scripts)) bc.default_scripts = swapList(bc.default_scripts);
+        if (Array.isArray(bc.role_scripts)) {
+          for (const rs of bc.role_scripts) {
+            if (rs && Array.isArray(rs.scripts)) rs.scripts = swapList(rs.scripts);
+          }
+        }
+      }
+    }
+    db.scripts[newName] = { client, version, updated_at: now };
   });
 
-  return back(res, '/admin/scripts', 'ok', `Script ${name} disimpan`);
+  if (isRename) {
+    await store.deleteScript(oldName);
+    return back(res, '/admin/scripts', 'ok', `Script ${oldName} diubah menjadi ${newName}`);
+  }
+
+  return back(res, '/admin/scripts', 'ok', `Script ${oldName} disimpan`);
 });
 
 exports.remove = asyncHandler(async (req, res) => {
