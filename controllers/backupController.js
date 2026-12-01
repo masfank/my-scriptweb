@@ -4,11 +4,13 @@ const crypto = require('crypto');
 const store = require('../db/store');
 const asyncHandler = require('../middleware/asyncHandler');
 const { MAX_CONFIG_LEN } = require('../utils/webConfig');
+const { normalizeClient, inferScriptClient } = require('../utils/scriptClient');
 
 const UID_RE = /^\d{1,19}$/;
 const DISCORD_ID_RE = /^\d{15,22}$/;
 const MAX_SOURCE = 2_000_000;
 const ROLE_ID_RE = /^\d{15,22}$/;
+const USERNAME_RE = /^[A-Za-z0-9_.-]{3,32}$/;
 
 function cleanBuyerRoles(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -40,6 +42,7 @@ exports.exportAll = asyncHandler(async (req, res) => {
     const meta = data.scripts[file.name] || {};
     scripts.push({
       name: file.name,
+      client: inferScriptClient(file.name, meta),
       version: meta.version || '1.0.0',
       updated_at: meta.updated_at || null,
       source,
@@ -56,6 +59,7 @@ exports.exportAll = asyncHandler(async (req, res) => {
     tokens: data.tokens || {},
     buyers: data.buyers || {},
     configs: data.configs || {},
+    admins: data.admins || {},
     scripts,
     settings: {
       app_secret: data.settings.app_secret || '',
@@ -110,6 +114,7 @@ exports.importAll = asyncHandler(async (req, res) => {
 
     await store.writeScript(name, source);
     scriptMeta[name] = {
+      client: normalizeClient(item.client) || inferScriptClient(name, null),
       version,
       updated_at: typeof item.updated_at === 'string' && item.updated_at ? item.updated_at : now,
     };
@@ -126,6 +131,8 @@ exports.importAll = asyncHandler(async (req, res) => {
   let bUpd = 0;
   let cAdd = 0;
   let cUpd = 0;
+  let aAdd = 0;
+  let aUpd = 0;
 
   await store.update((db) => {
     for (const [name, meta] of Object.entries(scriptMeta)) {
@@ -253,6 +260,33 @@ exports.importAll = asyncHandler(async (req, res) => {
       }
     }
 
+    if (parsed.admins && typeof parsed.admins === 'object' && !Array.isArray(parsed.admins)) {
+      if (!db.admins || typeof db.admins !== 'object') db.admins = {};
+      for (const [rawUser, info] of Object.entries(parsed.admins)) {
+        const username = String(rawUser || '').trim();
+        if (!USERNAME_RE.test(username) || !info || typeof info !== 'object') continue;
+        const hash = typeof info.password_hash === 'string' ? info.password_hash : '';
+        if (!hash.startsWith('$2')) continue;
+
+        const existed = Boolean(db.admins[username]);
+        if (existed && !overwrite) continue;
+
+        const apiToken =
+          typeof info.api_token === 'string' && /^[a-f0-9]{64}$/i.test(info.api_token.trim())
+            ? info.api_token.trim().toLowerCase()
+            : crypto.randomBytes(32).toString('hex');
+
+        db.admins[username] = {
+          password_hash: hash,
+          api_token: apiToken,
+          role: info.role === 'leader' ? 'leader' : 'admin',
+          created_at: typeof info.created_at === 'string' && info.created_at ? info.created_at : now,
+        };
+        if (existed) aUpd++;
+        else aAdd++;
+      }
+    }
+
     if (includeSettings && parsed.settings && typeof parsed.settings === 'object') {
       if (typeof parsed.settings.discord_webhook === 'string' && (overwrite || !db.settings.discord_webhook)) {
         db.settings.discord_webhook = parsed.settings.discord_webhook.trim();
@@ -296,6 +330,6 @@ exports.importAll = asyncHandler(async (req, res) => {
 
   return back(
     'ok',
-    `Import universal selesai — Whitelist: +${wAdd}/${wUpd} timpa, Token: +${tAdd}/${tUpd} timpa, Kuota Buyer: +${bAdd}/${bUpd} timpa, Config Buyer: +${cAdd}/${cUpd} timpa, Script: +${sAdd}/${sUpd} timpa.`
+    `Import universal selesai — Whitelist: +${wAdd}/${wUpd} timpa, Token: +${tAdd}/${tUpd} timpa, Kuota Buyer: +${bAdd}/${bUpd} timpa, Config Buyer: +${cAdd}/${cUpd} timpa, Tim: +${aAdd}/${aUpd} timpa, Script: +${sAdd}/${sUpd} timpa.`
   );
 });

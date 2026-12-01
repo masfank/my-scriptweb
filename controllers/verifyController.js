@@ -19,6 +19,8 @@ const cryptoPayload = require('../utils/cryptoPayload');
 const { clientIp } = require('../utils/clientIp');
 const webConfig = require('../utils/webConfig');
 const { legacyPlaintextEnabled } = require('../utils/legacyFlag');
+const { detectRequestClient, inferScriptClient } = require('../utils/scriptClient');
+const { prependLicenseNotice } = require('../utils/licenseNotice');
 
 const UID_RE = /^\d{1,19}$/;
 
@@ -259,7 +261,11 @@ exports.listScripts = asyncHandler(async (req, res) => {
     return res.send(`ERROR:${auth.result}`);
   }
 
-  const list = Array.isArray(auth.entry.scripts) ? auth.entry.scripts.filter((s) => store.isSafeName(s)) : [];
+  const rawList = Array.isArray(auth.entry.scripts) ? auth.entry.scripts.filter((s) => store.isSafeName(s)) : [];
+  const reqClient = detectRequestClient(req);
+  const list = reqClient
+    ? rawList.filter((s) => inferScriptClient(s, data.scripts[s]) === reqClient)
+    : rawList;
   if (list.length === 0) {
     await emitFailure(req, {
       uid: auth.uid,
@@ -323,6 +329,9 @@ exports.verify = asyncHandler(async (req, res) => {
     uid,
     script,
   });
+
+  const scriptClient = inferScriptClient(script, data.scripts[script]);
+  source = prependLicenseNotice(source, { script, client: scriptClient, uid });
 
   /* statistik + lock UID + log aktivitas ditulis bersamaan; pada verdict direvalidasi ulang */
   let verdict = 'ok';

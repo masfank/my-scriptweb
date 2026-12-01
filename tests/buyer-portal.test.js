@@ -75,7 +75,10 @@ test('PTHT: round-trip serialize dan injectWebConfig ke PTHT.lua', () => {
   assert.equal(parsed.WebhookPTHT, true);
   assert.equal(parsed.WebhookUrl, 'https://discord.com/api/webhooks/1/2');
 
-  const pthtSrc = fs.readFileSync(path.join(__dirname, '..', 'data', 'scripts', 'PTHT.lua'), 'utf8');
+  const pthtPath = fs.existsSync(path.join(__dirname, '..', 'data', 'scripts', 'PTHT-CGT.lua'))
+    ? path.join(__dirname, '..', 'data', 'scripts', 'PTHT-CGT.lua')
+    : path.join(__dirname, '..', 'data', 'scripts', 'PTHT.lua');
+  const pthtSrc = fs.readFileSync(pthtPath, 'utf8');
   const injected = webConfig.injectWebConfig(pthtSrc, {
     value: raw,
     key: 'a'.repeat(64),
@@ -86,6 +89,44 @@ test('PTHT: round-trip serialize dan injectWebConfig ke PTHT.lua', () => {
   assert.ok(injected.includes('local PTHT_SAVED_CONFIG = '));
   assert.ok(injected.includes('PTHTRAW1;'));
   assert.ok(injected.includes('SeedID=9999'));
+});
+
+test('SB-CGT: round-trip serialize dan injectWebConfig ke SB-CGT.lua', () => {
+  const raw = schemaHelper.serializeConfigForm('SB-CGT', {
+    start: '2',
+    stop: '40',
+    txt: '/sb Buy Vend',
+    ads: '`c#AIOCommunity',
+    sign: 'true',
+    lag: 'true',
+    mods: 'false',
+    scale: '1.25',
+    hook: 'true',
+    wh: 'https://discord.com/api/webhooks/1/2',
+  });
+
+  assert.ok(raw.startsWith('SBAIOCFG1;'));
+  const parsed = schemaHelper.parseConfigValues('SB-CGT', raw);
+  assert.equal(parsed.start, 2);
+  assert.equal(parsed.stop, 40);
+  assert.equal(parsed.txt, '/sb Buy Vend');
+  assert.equal(parsed.sign, true);
+  assert.equal(parsed.lag, true);
+  assert.equal(parsed.mods, false);
+  assert.equal(parsed.scale, 1.25);
+
+  const sbSrc = fs.readFileSync(path.join(__dirname, '..', 'data', 'scripts', 'SB-CGT.lua'), 'utf8');
+  const injected = webConfig.injectWebConfig(sbSrc, {
+    value: raw,
+    key: 'b'.repeat(64),
+    baseUrl: 'https://example.com',
+    uid: '12345',
+    script: 'SB-CGT',
+  });
+  assert.ok(injected.includes('local SBAIO_SAVED_CONFIG = '));
+  assert.ok(injected.includes('SBAIOCFG1;'));
+  assert.ok(injected.includes('sign=1'));
+  assert.ok(injected.includes('mods=0'));
 });
 
 test('validasi angka menolak nilai di luar batas atau bukan angka', () => {

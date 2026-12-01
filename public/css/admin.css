@@ -1797,3 +1797,82 @@ select.input-control option,
   font-size: 11px;
   color: var(--text-muted);
 }
+
+/* ---------------------------------------------- Multi-Client (CGT & Bothax) */
+.chip-cgt {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.chip-bothax {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #6ee7b7;
+}
+
+.client-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.client-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--bg-elevated, #121215);
+  border: 1px solid var(--border-subtle);
+}
+
+.client-pill {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.client-pill:hover {
+  color: var(--text-primary);
+}
+
+.client-pill.is-active {
+  background: var(--bg-hover, #1f2028);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.client-pill.is-active[data-client-val="cgt"] {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+}
+
+.client-pill.is-active[data-client-val="bothax"] {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.4);
+  color: #6ee7b7;
+}
+
+.gen-client-pills {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.gen-client-pills .client-pill {
+  text-align: center;
+  padding: 7px 10px;
+}

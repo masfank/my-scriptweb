@@ -8,11 +8,11 @@
     <header class="page-bar">
       <div class="page-bar-title">
         <h1><%= mode === 'new' ? 'Script Lua Baru' : name + '.lua' %></h1>
-        <p class="page-bar-sub">Source code dikirim langsung ke sandbox CGT buyer setelah verifikasi sukses (maks 2 MB).</p>
+        <p class="page-bar-sub">Source code dikirim ke client buyer (CGT / Bothax) setelah verifikasi sukses (maks 2 MB).</p>
       </div>
       <div class="page-bar-actions">
         <% if (mode === 'edit') { %>
-          <button type="button" class="btn" data-open-loader-script="<%= name %>">Generator Loader</button>
+          <button type="button" class="btn" data-open-loader-script="<%= name %>" data-open-loader-client="<%= targetClient %>">Generator Loader</button>
         <% } %>
         <a class="btn" href="/admin/scripts">← Kembali</a>
       </div>
@@ -23,6 +23,13 @@
         <div class="field-group">
           <label class="field-label" for="script-name">Nama Script (tanpa .lua) <span class="req">*</span></label>
           <input id="script-name" type="text" name="name" value="<%= name %>" class="input-control mono" pattern="[A-Za-z0-9_-]{1,64}" placeholder="autofind" <%= mode === 'edit' ? 'readonly' : 'required' %>>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="script-client">Target Client</label>
+          <select id="script-client" name="client" class="input-control">
+            <option value="cgt" <%= targetClient === 'cgt' ? 'selected' : '' %>>CGT (CreativeGrowtopia)</option>
+            <option value="bothax" <%= targetClient === 'bothax' ? 'selected' : '' %>>Bothax (B'Internal)</option>
+          </select>
         </div>
         <div class="field-group">
           <label class="field-label" for="script-version">Versi</label>

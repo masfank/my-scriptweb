@@ -398,6 +398,7 @@ const genAuthMode = document.getElementById('gen-auth-mode');
 const genTokenGroup = document.getElementById('gen-token-group');
 const genTokenSelect = document.getElementById('gen-token-select');
 const genToken = document.getElementById('gen-token');
+const genClient = document.getElementById('gen-client');
 const genMode = document.getElementById('gen-mode');
 const genOutput = document.getElementById('gen-output');
 const genCopyBtn = document.getElementById('gen-copy-btn');
@@ -422,6 +423,61 @@ function syncAuthModeUi() {
 
 let genRequestSeq = 0;
 
+function syncClientModeUi() {
+  const client = (genClient && genClient.value === 'bothax') ? 'bothax' : 'cgt';
+  for (const pill of document.querySelectorAll('[data-gen-client-pill]')) {
+    pill.classList.toggle('is-active', pill.dataset.genClientPill === client);
+  }
+  if (genMode) {
+    for (const opt of genMode.options) {
+      if (opt.dataset.bothaxOnly) {
+        opt.hidden = client !== 'bothax';
+        opt.disabled = client !== 'bothax';
+      }
+    }
+    const sel = genMode.options[genMode.selectedIndex];
+    if (sel && sel.disabled) genMode.value = 'obf';
+  }
+  const modeHint = document.getElementById('gen-mode-hint');
+  if (modeHint && genMode) {
+    const hints = {
+      cfg: 'Hanya blok local CFG = { ... } untuk ditempel manual.',
+      mini: 'Loader ringkas; cocok jika akan di-obfuscate lagi (mis. Luraph Lua 5.4).',
+      full: 'Loader lengkap & mudah dibaca; cocok juga untuk input Luraph.',
+      obf: 'String penting dienkripsi XOR table (_0xD).',
+      obf_load: 'Seluruh loader dienkripsi Base64 + SHA-256 dan dijalankan via load().',
+      obf_vm: 'Dipecah jadi 6 chunk acak + cek integritas SHA-256 anti-tamper + load().',
+    };
+    modeHint.textContent = hints[genMode.value] || '';
+  }
+  const fnameEl = document.querySelector('#modal-loader-gen .code-filename');
+  if (fnameEl) fnameEl.textContent = client === 'bothax' ? 'loader-bothax.lua' : 'loader.lua';
+  return client;
+}
+
+for (const pill of document.querySelectorAll('[data-gen-client-pill]')) {
+  pill.addEventListener('click', () => {
+    if (genClient) {
+      genClient.value = pill.dataset.genClientPill;
+      buildLoaderCode();
+    }
+  });
+}
+
+const scriptFilterBtns = document.querySelectorAll('[data-script-filter]');
+if (scriptFilterBtns.length > 0) {
+  for (const btn of scriptFilterBtns) {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.scriptFilter || 'all';
+      for (const b of scriptFilterBtns) b.classList.toggle('is-active', b === btn);
+      for (const row of document.querySelectorAll('[data-script-row]')) {
+        const show = target === 'all' || row.dataset.client === target;
+        row.hidden = !show;
+      }
+    });
+  }
+}
+
 /* Loader tidak lagi dibangun dari template JS: permintaan dikirim ke
  * /admin/generator/loader, yang mengambil loader.lua asli dari repo dan hanya
  * mengganti blok CFG. Satu sumber kebenaran, tidak ada salinan yang bisa basi. */
@@ -430,11 +486,12 @@ async function buildLoaderCode() {
   const origin = cleanBaseOrigin(genBaseUrl && genBaseUrl.value);
   const scriptName = (genScript && genScript.value.trim()) || 'auto';
   const rawToken = (genToken && genToken.value.trim()) || '';
+  const client = syncClientModeUi();
   const mode = (genMode && genMode.value) || 'full';
   const authMode = syncAuthModeUi();
   const seq = ++genRequestSeq;
 
-  const params = new URLSearchParams({ mode, auth: authMode, base: origin, script: scriptName });
+  const params = new URLSearchParams({ client, mode, auth: authMode, base: origin, script: scriptName });
   if (authMode === 'token' && /^[a-f0-9]{64}$/i.test(rawToken)) params.set('token', rawToken);
 
   let text;
@@ -522,6 +579,12 @@ for (const btn of document.querySelectorAll('[data-open-loader-token], [data-ope
     }
     if (btn.dataset.openLoaderScript && genScript) {
       genScript.value = btn.dataset.openLoaderScript;
+    }
+    if (genClient) {
+      const c = btn.dataset.openLoaderClient;
+      if (c === 'bothax' || c === 'cgt') genClient.value = c;
+      else if (btn.dataset.openLoaderScript && /bothax/i.test(btn.dataset.openLoaderScript)) genClient.value = 'bothax';
+      else genClient.value = 'cgt';
     }
 
     if (genContextBar && genContextText) {
@@ -730,11 +793,12 @@ if (genDownloadBtn) {
   genDownloadBtn.addEventListener('click', async () => {
     const code = await buildLoaderCode();
     const scriptName = (genScript && genScript.value.trim()) || 'loader';
+    const client = (genClient && genClient.value === 'bothax') ? 'bothax-' : '';
     const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `loader-${scriptName}.lua`;
+    a.download = `loader-${client}${scriptName}.lua`;
     document.body.appendChild(a);
     a.click();
     a.remove();

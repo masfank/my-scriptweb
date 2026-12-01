@@ -28,8 +28,12 @@ const APP_SECRET = 'test-app-secret-0123456789abcdef';
 const PORT = 33000 + Math.floor(Math.random() * 2000);
 const BASE = `http://127.0.0.1:${PORT}`;
 
-const PNB_FILE = path.join(ROOT, 'data/scripts/PNBV1.lua');
-const PTHT_FILE = path.join(ROOT, 'data/scripts/PTHT-v1.lua');
+const PNB_FILE = fs.existsSync(path.join(ROOT, 'data/scripts/PNBV1-CGT.lua'))
+  ? path.join(ROOT, 'data/scripts/PNBV1-CGT.lua')
+  : path.join(ROOT, 'data/scripts/PNBV1.lua');
+const PTHT_FILE = fs.existsSync(path.join(ROOT, 'data/scripts/PTHT-v1-BETA-CGT.lua'))
+  ? path.join(ROOT, 'data/scripts/PTHT-v1-BETA-CGT.lua')
+  : path.join(ROOT, 'data/scripts/PTHT-v1.lua');
 const HAVE_SCRIPTS = fs.existsSync(PNB_FILE) && fs.existsSync(PTHT_FILE);
 
 let tmpDir;
@@ -239,7 +243,8 @@ print("ROUNDTRIP_OK")
   ];
 
   for (const c of cases) {
-    const src = fs.readFileSync(path.join(ROOT, 'data/scripts', c.file), 'utf8');
+    const srcPath = c.file === 'PNBV1.lua' ? PNB_FILE : c.file === 'PTHT-v1.lua' ? PTHT_FILE : path.join(ROOT, 'data/scripts', c.file);
+    const src = fs.readFileSync(srcPath, 'utf8');
     const cutAt = src.indexOf(c.cut);
     assert.ok(cutAt > 0, `penanda potong tidak ditemukan di ${c.file}`);
     const harness = `${c.prelude}${src.slice(0, cutAt)}\n${c.code}`;

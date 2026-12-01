@@ -20,10 +20,12 @@ exports.show = asyncHandler(async (req, res) => {
   }
 
   const mode = typeof req.query.mode === 'string' ? req.query.mode : 'full';
+  const client = typeof req.query.client === 'string' ? req.query.client : 'cgt';
 
   let out;
   try {
     out = renderLoader({
+      client,
       mode,
       baseUrl: typeof req.query.base === 'string' ? req.query.base : '',
       token: typeof req.query.token === 'string' ? req.query.token : '',
@@ -36,6 +38,7 @@ exports.show = asyncHandler(async (req, res) => {
 
   res.type('text/plain');
   res.set('Cache-Control', 'no-store');
-  res.set('Content-Disposition', 'inline; filename="loader.lua"');
+  const fname = client === 'bothax' ? 'loader-bothax.lua' : 'loader.lua';
+  res.set('Content-Disposition', `inline; filename="${fname}"`);
   res.send(out);
 });

@@ -12,6 +12,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const { renderBothaxLoader } = require('./bothaxLoader');
+const { normalizeClient } = require('./scriptClient');
 
 const SOURCE_FILE = path.join(__dirname, '..', 'loader.lua');
 const CFG_RE = /local CFG = \{[\s\S]*?\n\}/;
@@ -223,12 +225,17 @@ function templateSource() {
 }
 
 /**
- * renderLoader({ mode, baseUrl, token, secret, script })
- *   mode: 'full' (default) | 'mini' | 'cfg' | 'obf'
+ * renderLoader({ client, mode, baseUrl, token, secret, script })
+ *   client: 'cgt' (default) | 'bothax'
+ *   mode: 'full' (default) | 'mini' | 'cfg' | 'obf' | 'obf_load' | 'obf_vm'
  * Throws on invalid input so callers can turn it into HTTP 400.
  */
 function renderLoader(options) {
-  const mode = ['full', 'mini', 'cfg', 'obf'].includes(options.mode) ? options.mode : 'full';
+  const client = normalizeClient(options.client) || 'cgt';
+  const allowedModes = client === 'bothax'
+    ? ['full', 'mini', 'cfg', 'obf', 'obf_load', 'obf_vm']
+    : ['full', 'mini', 'cfg', 'obf'];
+  const mode = allowedModes.includes(options.mode) ? options.mode : 'full';
   const baseUrl = String(options.baseUrl || '').trim().replace(/\/+$/, '');
   if (!BASE_RE.test(baseUrl)) throw new Error('baseUrl tidak valid');
 
@@ -244,6 +251,11 @@ function renderLoader(options) {
   if (mode === 'cfg') {
     return cfgBlock({ baseUrl, token, secret, script, obfuscated: false }) + '\n';
   }
+
+  if (client === 'bothax') {
+    return renderBothaxLoader({ mode, baseUrl, token, secret, script });
+  }
+
   if (mode === 'mini' || mode === 'obf') {
     return miniLoader({ baseUrl, token, secret, script, obfuscated: mode === 'obf' });
   }

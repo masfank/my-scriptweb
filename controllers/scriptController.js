@@ -2,6 +2,7 @@
 
 const store = require('../db/store');
 const asyncHandler = require('../middleware/asyncHandler');
+const { normalizeClient, inferScriptClient, CLIENT_LABELS } = require('../utils/scriptClient');
 
 const MAX_SOURCE = 2_000_000;
 
@@ -25,8 +26,11 @@ exports.list = asyncHandler(async (req, res) => {
 
   const rows = files.map((file) => {
     const meta = data.scripts[file.name];
+    const client = inferScriptClient(file.name, meta);
     return {
       name: file.name,
+      client,
+      client_label: CLIENT_LABELS[client] || 'CGT',
       version: meta && meta.version ? meta.version : '—',
       size_kb: (file.size / 1024).toFixed(1),
       updated_at_display: displayTime(meta && meta.updated_at),
@@ -50,6 +54,7 @@ exports.newForm = asyncHandler(async (req, res) => {
     mode: 'new',
     action: '/admin/scripts',
     name: '',
+    targetClient: 'cgt',
     version: '1.0.0',
     source: '',
     msg: null,
@@ -77,6 +82,7 @@ exports.editForm = asyncHandler(async (req, res) => {
     mode: 'edit',
     action: `/admin/scripts/${encodeURIComponent(name)}`,
     name,
+    targetClient: inferScriptClient(name, meta),
     version: meta && meta.version ? meta.version : '1.0.0',
     source,
     msg: null,
@@ -86,6 +92,7 @@ exports.editForm = asyncHandler(async (req, res) => {
 
 exports.saveNew = asyncHandler(async (req, res) => {
   const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const client = normalizeClient(req.body.client) || inferScriptClient(name, null);
   const version = (typeof req.body.version === 'string' ? req.body.version.trim() : '') || '1.0.0';
   const source = typeof req.body.source_code === 'string' ? req.body.source_code : '';
 
@@ -103,7 +110,7 @@ exports.saveNew = asyncHandler(async (req, res) => {
 
   await store.writeScript(name, source);
   await store.update((db) => {
-    db.scripts[name] = { version, updated_at: new Date().toISOString() };
+    db.scripts[name] = { client, version, updated_at: new Date().toISOString() };
   });
 
   return back(res, '/admin/scripts', 'ok', `Script ${name} dibuat`);
@@ -111,6 +118,7 @@ exports.saveNew = asyncHandler(async (req, res) => {
 
 exports.update = asyncHandler(async (req, res) => {
   const name = req.params.name;
+  const client = normalizeClient(req.body.client) || inferScriptClient(name, null);
   const version = (typeof req.body.version === 'string' ? req.body.version.trim() : '') || '1.0.0';
   const source = typeof req.body.source_code === 'string' ? req.body.source_code : '';
   const editUrl = `/admin/scripts/${encodeURIComponent(name)}`;
@@ -130,7 +138,7 @@ exports.update = asyncHandler(async (req, res) => {
   /* file dulu, metadata belakangan: metadata gagal = file tetap terlayani */
   await store.writeScript(name, source);
   await store.update((db) => {
-    db.scripts[name] = { version, updated_at: new Date().toISOString() };
+    db.scripts[name] = { client, version, updated_at: new Date().toISOString() };
   });
 
   return back(res, '/admin/scripts', 'ok', `Script ${name} disimpan`);
@@ -164,6 +172,7 @@ exports.exportData = asyncHandler(async (req, res) => {
     const meta = data.scripts[file.name] || {};
     scripts.push({
       name: file.name,
+      client: inferScriptClient(file.name, meta),
       version: meta.version || '1.0.0',
       updated_at: meta.updated_at || null,
       source,
@@ -231,6 +240,7 @@ exports.importData = asyncHandler(async (req, res) => {
 
     await store.writeScript(name, source);
     metaUpdates[name] = {
+      client: normalizeClient(item.client) || inferScriptClient(name, null),
       version,
       updated_at: typeof item.updated_at === 'string' && item.updated_at ? item.updated_at : new Date().toISOString(),
     };

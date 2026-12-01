@@ -422,6 +422,37 @@ const SCHEMAS = {
       },
     ],
   },
+  'SB-CGT': {
+    label: 'SB AIO (SuperBroadcast)',
+    prefix: 'SBAIOCFG1;',
+    groups: [
+      {
+        title: 'Target & Teks SuperBroadcast',
+        fields: [
+          { key: 'start', label: 'Start SB (Counter Awal)', kind: 'number', default: 0, min: 0, max: 99999 },
+          { key: 'stop', label: 'Stop SB (Total Target)', kind: 'number', default: 20, min: 1, max: 99999 },
+          { key: 'txt', label: 'Text SB', hint: 'Maks 116 karakter (awalan /sb opsional)', kind: 'string', default: '', maxLen: 116, placeholder: '/sb Buy Vend at WORLD' },
+          { key: 'ads', label: 'Custom Tag / Ads', hint: 'Ditambahkan di belakang Text SB jika muat', kind: 'string', default: '', maxLen: 80, placeholder: '`c#AIOCommunity' },
+          { key: 'sign', label: 'Wrench Sign Mode', hint: 'Scan teks otomatis dari sign yang di-wrench', kind: 'bool', default: true, trueVal: '1', falseVal: '0' },
+        ],
+      },
+      {
+        title: 'Fitur & Tampilan',
+        fields: [
+          { key: 'lag', label: 'Antilag (Lonely + Ignore)', kind: 'bool', default: false, trueVal: '1', falseVal: '0' },
+          { key: 'mods', label: 'MODS Nick Style', hint: 'Format /nick berwarna saat /ads', kind: 'bool', default: false, trueVal: '1', falseVal: '0' },
+          { key: 'scale', label: 'UI Scale', kind: 'number', integer: false, default: 1.0, min: 0.75, max: 1.5 },
+        ],
+      },
+      {
+        title: 'Webhook Discord',
+        fields: [
+          { key: 'hook', label: 'Kirim Webhook SB', kind: 'bool', default: true, trueVal: '1', falseVal: '0' },
+          { key: 'wh', label: 'Webhook URL', kind: 'string', default: '', maxLen: 512, placeholder: 'https://discord.com/api/webhooks/...' },
+        ],
+      },
+    ],
+  },
 };
 
 function parseLuaWebConfigTag(source) {
@@ -525,8 +556,17 @@ function autoDetectSchemaFromLua(scriptName, source) {
   return null;
 }
 
+const SCHEMA_ALIASES = {
+  'PTHT-v1-BETA-CGT': 'PTHT-v1',
+  'SB-Bothax': 'SB-CGT',
+  'SBAIO-CGT': 'SB-CGT',
+  SBAIO: 'SB-CGT',
+};
+
 function getSchema(scriptName, luaSource) {
   if (SCHEMAS[scriptName]) return SCHEMAS[scriptName];
+  const aliased = SCHEMA_ALIASES[scriptName] || String(scriptName || '').replace(/-(?:CGT|Bothax)$/i, '');
+  if (SCHEMAS[aliased]) return SCHEMAS[aliased];
   return autoDetectSchemaFromLua(scriptName, luaSource);
 }
 
@@ -562,7 +602,8 @@ function parseConfigValues(scriptName, rawString, luaSource) {
       if (Object.prototype.hasOwnProperty.call(rawMap, field.key)) {
         const raw = rawMap[field.key];
         if (field.kind === 'bool') {
-          values[field.key] = raw === 'true';
+          const tv = field.trueVal !== undefined ? field.trueVal : 'true';
+          values[field.key] = raw === tv || raw === 'true' || raw === '1';
         } else if (field.kind === 'number') {
           const n = Number(raw);
           values[field.key] = Number.isFinite(n) ? n : field.default;
@@ -623,7 +664,10 @@ function serializeConfigForm(scriptName, formBody, existingRaw, luaSource) {
 
   for (const group of schema.groups) {
     for (const field of group.fields) {
-      const val = normalizeFieldValue(field, formBody ? formBody[field.key] : undefined);
+      let val = normalizeFieldValue(field, formBody ? formBody[field.key] : undefined);
+      if (field.kind === 'bool' && (field.trueVal !== undefined || field.falseVal !== undefined)) {
+        val = val ? (field.trueVal ?? 'true') : (field.falseVal ?? 'false');
+      }
       parts.push(`${field.key}=${encodeCfgText(val)}`);
     }
   }

@@ -71,13 +71,27 @@
           <input id="gen-token" type="text" class="input-control mono" placeholder="TOKEN-DARI-TIKET-YANG-DIKASIH-ADMIN" aria-label="Token buyer manual" data-gen-input>
         </div>
         <div class="field-group">
-          <label class="field-label" for="gen-mode">Format Output</label>
+          <label class="field-label" for="gen-client">Target Client</label>
+          <div class="client-pills gen-client-pills" role="group" aria-label="Pilih target client">
+            <button type="button" class="client-pill is-active" data-gen-client-pill="cgt" data-client-val="cgt">CGT (CreativeGrowtopia)</button>
+            <button type="button" class="client-pill" data-gen-client-pill="bothax" data-client-val="bothax">Bothax (B'Internal)</button>
+          </div>
+          <select id="gen-client" class="input-control" data-gen-input hidden>
+            <option value="cgt" selected>CGT (CreativeGrowtopia)</option>
+            <option value="bothax">Bothax (B'Internal · Lua 5.4)</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="gen-mode">Format Output &amp; Obfuscation</label>
           <select id="gen-mode" class="input-control" data-gen-input>
             <option value="cfg">Hanya Blok CFG</option>
             <option value="mini">Compact Loader (Pendek)</option>
-            <option value="full" selected>Full loader.lua</option>
-            <option value="obf">Compact + Obfuscated (CGT Lua 5.4)</option>
+            <option value="full" selected>Full Loader</option>
+            <option value="obf">Compact + XOR String Obfuscated</option>
+            <option value="obf_load" data-bothax-only="1" hidden>Bothax: Encrypted load() + b64decode + sha256</option>
+            <option value="obf_vm" data-bothax-only="1" hidden>Bothax: Multi-Chunk VM + Anti-Tamper load()</option>
           </select>
+          <span class="field-hint" id="gen-mode-hint">Gunakan Full atau Compact jika akan di-encrypt terpisah (mis. Luraph).</span>
         </div>
       </div>
 
@@ -135,7 +149,7 @@
     <div class="modal-body form">
       <div class="field-group">
         <span class="field-label">1. Export Semua Data (1 File JSON)</span>
-        <span class="field-hint">Mengunduh semua Whitelist UID, Token Buyer, Script Lua, dan pengaturan webhook/secret sekaligus.</span>
+        <span class="field-hint">Mengunduh semua Whitelist UID, Token Buyer, Config Buyer, Tim Admin, Script Lua, dan pengaturan webhook/secret sekaligus.</span>
         <div>
           <a class="btn btn-primary" href="/admin/backup/export">Download Full Backup (.json)</a>
         </div>
