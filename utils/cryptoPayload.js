@@ -140,7 +140,7 @@ function verifyAndUnpackPayload({ hex, timeVal, nonceVal, secretKey, maxSkewSec 
   const [uid, script, payloadTime, payloadNonce, mathUid, ...rest] = parts;
   const charName = rest.join(':');
 
-  if (String(payloadTime) !== String(timeVal) || String(payloadNonce) !== String(nonceVal)) {
+  if ((String(payloadTime) !== String(timeVal) && Number(payloadTime) !== timeNum) || String(payloadNonce) !== String(nonceVal)) {
     return { ok: false, error: 'payload_mismatch' };
   }
 

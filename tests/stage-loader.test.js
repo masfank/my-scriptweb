@@ -279,7 +279,7 @@ test('e2e Lua: Loader Publik Compact (mini) → Private → script jalan & info 
   const mini = renderPublicLoader({ client: 'cgt', baseUrl: BASE, stageKey: STAGE_KEY, mode: 'mini' });
   assert.equal(mini.trim().split(/\r?\n/).length, 2, 'compact harus 2 baris (header + 1 baris kode)');
   assert.ok(mini.length < full.length, 'compact harus lebih pendek dari full');
-  assert.ok(mini.includes('REASONS') && mini.includes('/help#') && mini.includes('/api/report'), 'info error harus tetap ada');
+  assert.ok(mini.includes('REASONS') && mini.includes('/help#'), 'info error harus tetap ada');
 
   const ok = runLua(mini, UID);
   assert.equal(ok.out, `alpha:${UID}`, ok.log);
@@ -366,7 +366,7 @@ test('e2e Lua: Loader Darurat jalan untuk UID-nya, ditolak untuk UID lain', { sk
 test('Loader Darurat kedaluwarsa ditolak', async () => {
   const id = await addEmergency({ expires: new Date(Date.now() - 1000).toISOString() });
   const p = payload(UID, '_stage', 'd'.repeat(64));
-  const res = await fetch(`${BASE}/api/stage?d=${p.d}&t=${p.t}&n=${p.n}&client=cgt`, { headers: { 'X-Emergency-Id': id } });
+  const res = await fetch(`${BASE}/api/stage?d=${p.d}&t=${p.t}&n=${p.n}&client=cgt`, { headers: { 'X-Emergency-Id': id, Connection: 'close' } });
   assert.equal(await res.text(), 'ERROR:emergency_expired');
 });
 

@@ -61,7 +61,7 @@ const buyerLimiter = rateLimit({
 /* Loader Publik → Private. Per IP; batas per UID ada di utils/stageSession. */
 const stageLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 15,
+  limit: 60,
   standardHeaders: true,
   legacyHeaders: false,
   handler(req, res) {

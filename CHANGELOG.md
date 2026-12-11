@@ -21,6 +21,25 @@ memang harus melakukan sesuatu setelah update.
 
 ---
 
+## [3.6.1] — 2026-12-11 · Alur Loader Bertahap dipermudah
+
+### Diubah
+- **Alur Loader Bertahap dipermudah (Loader Publik terobfuskasi → Loader Private detek UID → Get Script):**
+  - **Loader Publik** (`utils/stageLoader.js`) kini terobfuskasi XOR (`_K` / `_D`) tanpa perlu `GetLocal()`, `os.time()`, atau enkripsi `dk()`/`EB6:` di sisi publik; cukup memanggil `GET /api/stage` dengan `X-Stage-Key` untuk mengambil Loader Private (tetap kompatibel dengan API CGT & Bothax).
+  - **Loader Private** mendeteksi UID + nama karakter (`GetLocal()`), mengecek whitelist/role UID lewat `GET /api/stage/scripts` (menampilkan menu `Pilih Script` bila 2+ script, atau dialog error bila UID belum terdaftar/banned), lalu mengambil script lewat `GET /api/stage/script`.
+  - Jalur lama `?d=...` di `/api/stage` dan `/api/verify` tetap dipertahankan agar loader lama tidak langsung putus.
+
+### Diperbaiki
+- **`malformed_payload` di HP/emulator 32-bit (VMOS / VPhoneGaga / Android):** rumus `dk()` memakai aritmetika modular 32-bit (`_am`/`_mm`, semua nilai ≤ `2147483647`) dan `math.floor(os.time())`, serta `cryptoPayload.verifyAndUnpackPayload` menerima kecocokan numerik `t`.
+- **Batas Loader Bertahap dilonggarkan:** masa berlaku tiket Loader Private 3 → 10 menit, batas jalan per UID 12 → 40 per 10 menit (`utils/stageSession.js`), dan rate limit `/api/stage` 15 → 60 per menit (`middleware/rateLimit.js`).
+
+### Catatan teknis
+- `routes/public.js`: tambah `GET /api/stage/scripts` dan `GET /api/stage/script` serta header CORS `X-Stage-Key`, `X-Emergency-Id`.
+- `controllers/stageController.js`: `stage` (jalur sederhana `X-Stage-Key` + kompatibilitas `?d=`), `stageScripts`, `stageScript` (dengan `webConfig.injectWebConfig` & `prependLicenseNotice`).
+- `utils/stageLoader.js`: `renderPublicLoader` (XOR obfuscated, tanpa `dk()`/`GetLocal()`), `renderPrivateLoader` (detek UID → `/api/stage/scripts` → `pick()` → `/api/stage/script`), tambah `script_missing` di `STAGE_ERRORS`.
+
+---
+
 ## [3.6.0] — 2026-12-10 · Jam device tidak dicek (VMOS / VPhoneGaga), reset password admin
 
 ### Diubah

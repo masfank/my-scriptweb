@@ -24,12 +24,12 @@
 const crypto = require('crypto');
 const store = require('../db/store');
 
-const TICKET_TTL_MS = 3 * 60 * 1000;
+const TICKET_TTL_MS = 10 * 60 * 1000;
 const MAX_LIST_USES = 3;
 /* verify boleh 2x: satu retry kalau respons pertama putus di jalan (timeout) */
 const MAX_VERIFY_USES = 2;
 const STAGE_WINDOW_MS = 10 * 60 * 1000;
-const STAGE_LIMIT = 12;
+const STAGE_LIMIT = 40;
 const KEY_RE = /^[a-f0-9]{64}$/;
 
 const tickets = new Map();

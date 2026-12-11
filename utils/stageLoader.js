@@ -31,13 +31,25 @@ function luaString(value) {
 /* Potongan Lua bersama                                                      */
 /* ------------------------------------------------------------------------- */
 
-/* Cipher sama persis dengan cryptoPayload.deriveKey/encrypt/decrypt. */
+/* Cipher sama persis dengan cryptoPayload.deriveKey/encrypt/decrypt.
+ * addm/mm menjaga semua angka <= 2147483647 agar aman di Lua 32-bit (Android/VMOS) & float. */
 const LUA_CIPHER = `
+local _M = 2147483647
+local function _am(a, b) if b >= _M - a then return a - (_M - b) end return a + b end
+local function _mm(a, b)
+  local r = 0 a = a % _M
+  while b > 0 do
+    if b % 2 == 1 then r = _am(r, a) end
+    b = math.floor(b / 2)
+    if b > 0 then a = _am(a, a) end
+  end
+  return r
+end
 local function dk(sd)
   local h = 5381
-  for i = 1, #sd do h = (h * 33 + string.byte(sd, i)) % 2147483647 end
+  for i = 1, #sd do h = _am(_mm(h, 33), string.byte(sd, i)) end
   local k = {}
-  for i = 1, 32 do h = (h * 1103515245 + 12345) % 2147483647 k[i] = math.floor(h / 65536) % 256 end
+  for i = 1, 32 do h = _am(_mm(h, 1103515245), 12345) k[i] = math.floor(h / 65536) % 256 end
   return k
 end
 local function enc(sec, txt, t, n)
@@ -192,6 +204,8 @@ function renderPublicLoader({ client, baseUrl, stageKey, script = 'auto', timeou
   if (scr !== 'auto' && !/^[A-Za-z0-9_-]{1,64}$/.test(scr)) throw new Error('nama script tidak valid');
   const isCompact = mode === 'mini';
 
+  const key = xorKey();
+  const H = (v) => hide(v, key);
   const ua = c === 'bothax' ? 'Bothax-Stage-Loader' : 'CGT-Stage-Loader';
   const runPrivate = c === 'bothax'
     ? `local fn, lerr = load(src, "@loader")
@@ -208,38 +222,25 @@ if not (okr and q) then say("RunThread menolak loader private", "\`4") end`;
     : isCompact
       ? `-- Loader Publik (${c === 'bothax' ? 'Bothax' : 'CGT'}) [Compact] — aman dibagikan ke semua buyer.`
       : `-- Loader Publik (${c === 'bothax' ? 'Bothax' : 'CGT'}) — aman dibagikan ke semua buyer.
--- Tidak berisi kunci script: server membuat Loader Private sekali pakai per UID.`;
-  const hdrExtra = emergencyId ? `, ["X-Emergency-Id"] = ${luaString(emergencyId)}` : '';
+-- Terobfuskasi: mengambil Loader Private dari server, lalu deteksi UID & role di dalam game.`;
+  const hdrExtra = emergencyId ? `, [${H('X-Emergency-Id')}] = ${H(emergencyId)}` : '';
+  const ep = `/api/stage?client=${c}&script=${encodeURIComponent(scr)}`;
 
-  const cfgBlock = isCompact
-    ? `local CFG = { baseUrl = ${luaString(base)}, key = ${luaString(stageKey)}, script = ${luaString(scr)}, timeout = ${Number(timeout) || 30000} }`
-    : `local CFG = {
-  baseUrl = ${luaString(base)},
-  key     = ${luaString(stageKey)},
-  script  = ${luaString(scr)},   -- "auto" = pilih dari daftar script milik UID
-  timeout = ${Number(timeout) || 30000},       -- ms per percobaan
-}`;
-
-  const body = `${cfgBlock}
-${LUA_HELPERS}${LUA_CIPHER}${luaHttp(c)}${LUA_PLAYER}
-local B = CFG.baseUrl
-local hdr = { ["User-Agent"] = ${luaString(ua)}, ["X-Client"] = ${luaString(c)}${hdrExtra} }
+  const body = `local _K = {${key.join(',')}}
+local function _D(t) local r = {} for i = 1, #t do r[i] = string.char(t[i] ~ _K[((i - 1) % #_K) + 1]) end return table.concat(r) end
+${LUA_HELPERS}${luaHttp(c)}
+local B, EP, TM = ${H(base)}, ${H(ep)}, ${Number(timeout) || 30000}
+local hdr = { [${H('User-Agent')}] = ${H(ua)}, [${H('X-Client')}] = ${H(c)}, [${H('X-Stage-Key')}] = ${H(stageKey)}${hdrExtra} }
 local src, err
 for attempt = 1, 2 do
-  local t = os.time()
-  local n = tostring(math.random(100000, 9999999)) .. tostring(attempt)
-  local mu = tostring(math.floor((tonumber(uid) or 0) * 31 + 648321 + (((t % 1000) + 7) * 17)))
-  local d = enc(CFG.key, uid .. ":_stage:" .. t .. ":" .. n .. ":" .. mu .. ":" .. cn, t, n)
-  local url = B .. "/api/stage?d=" .. d .. "&t=" .. t .. "&n=" .. n .. "&client=${c}&script=" .. urlenc(CFG.script)
   local body
-  body, err = http(url, hdr, CFG.timeout)
+  body, err = http(B .. EP, hdr, TM)
   if body then
     if body:sub(1, 6) == "ERROR:" then
       err = { kind = "license", status = 200, code = body:sub(7):match("^([%w_]+)") or body:sub(7) }
       break
     end
-    src = dec(CFG.key, body, t, n)
-    if not src then err = { kind = "crypto", status = 200, detail = "dekripsi gagal" } end
+    src = body
     break
   end
   if err.kind ~= "transport" and err.kind ~= "call" then break end
@@ -249,13 +250,9 @@ if not src then
   say(why(err), "\`4")
   if err.kind == "transport" or err.kind == "call" then
     say("  Loader private belum bisa diambil dari " .. B, "\`8")
-    say("  Coba: ganti jaringan (WiFi/data seluler), matikan VPN / DNS khusus / proxy,", "\`8")
-    say("  pastikan jam HP/PC otomatis, lalu jalankan ulang.", "\`8")
+    say("  Coba: ganti jaringan (WiFi/data seluler), matikan VPN / DNS khusus / proxy.", "\`8")
   end
   say("  Panduan error: " .. B .. "/help#" .. tostring(err.code or err.kind), "\`8")
-  pcall(MakeRequest${c === 'bothax'
-    ? `, B .. "/api/report?stage=init&status=" .. tostring(err.status or 0) .. "&detail=" .. urlenc(err.code or err.detail or "-") .. "&uid=" .. uid .. "&char=" .. urlenc(cn), hdr, "", { method = "GET", timeout = 5 }`
-    : `, B .. "/api/report?stage=init&status=" .. tostring(err.status or 0) .. "&detail=" .. urlenc(err.code or err.detail or "-") .. "&uid=" .. uid .. "&char=" .. urlenc(cn), "GET", hdr, "", 5000`})
   return
 end
 ${runPrivate}`;
@@ -282,11 +279,10 @@ function hide(value, key) {
   return '_D({' + bytes.map((b, i) => b ^ key[i % key.length]).join(',') + '})';
 }
 
-function renderPrivateLoader({ client, baseUrl, ticket, uid, charName, scripts, picked, timeout = 30000 }) {
+function renderPrivateLoader({ client, baseUrl, ticket, stageKey = '', emergencyId = '', uid, charName, scripts = [], picked, script = 'auto', timeout = 30000 }) {
   const c = normalizeClient(client) || 'cgt';
   const key = xorKey();
   const H = (v) => hide(v, key);
-  const list = '{' + scripts.map((s) => H(s)).join(',') + '}';
 
   const pick = c === 'bothax'
     ? `
@@ -339,6 +335,106 @@ if not (okr and q) then notify("Script ditolak client", { "RunThread menolak " .
 
   const ua = c === 'bothax' ? 'Bothax-Stage-Loader' : 'CGT-Stage-Loader';
 
+  /* Jalur sederhana (tanpa tiket): Loader Private detek UID → get role/scripts → pilih & jalankan script. */
+  if (!ticket) {
+    const hdrExtra = emergencyId ? `, [${H('X-Emergency-Id')}] = ${H(emergencyId)}` : '';
+    const errTable = Object.entries(STAGE_ERRORS)
+      .map(([code, [title, ...lines]]) => `${code} = { ${luaString(title)}, ${lines.map(luaString).join(', ')} }`)
+      .join(',\n  ');
+    const runMitra = c === 'bothax'
+      ? `local fn, lerr = load(msrc, "@mitra")
+  if not fn then notify("Loader mitra rusak", { tostring(lerr) }, "verify", "runtime") return end
+  local okr, rerr = pcall(fn)
+  if not okr then notify("Loader mitra error", { tostring(rerr):sub(1, 200) }, "verify", "runtime") end`
+      : `local okr, q = pcall(RunThread, msrc, "mitra")
+  if not (okr and q) then notify("Loader mitra ditolak client", { "RunThread menolak loader mitra" }, "verify", "runtime") end`;
+
+    return `local _K = {${key.join(',')}}
+local function _D(t) local r = {} for i = 1, #t do r[i] = string.char(t[i] ~ _K[((i - 1) % #_K) + 1]) end return table.concat(r) end
+${LUA_HELPERS}${luaHttp(c)}${LUA_PLAYER}
+local B, WANT, TM = ${H(baseUrl)}, ${H(script || 'auto')}, ${Number(timeout) || 30000}
+local hdr = { [${H('User-Agent')}] = ${H(ua)}, [${H('X-Client')}] = ${H(c)}, [${H('X-Stage-Key')}] = ${H(stageKey)}${hdrExtra} }
+${luaNotify(c)}
+local SERR = {
+  ${errTable}
+}
+local function failCode(code, stage)
+  local info = SERR[code]
+  if info then
+    local lines = {}
+    for i = 2, #info do lines[#lines + 1] = info[i] end
+    lines[#lines + 1] = "Kode: " .. tostring(code)
+    notify(info[1], lines, stage or "verify", code)
+  else
+    notify("Ditolak server", { why({ kind = "license", code = code }) }, stage or "verify", code)
+  end
+end
+${pick}
+local listBody, listErr
+for attempt = 1, 2 do
+  listBody, listErr = http(B .. ${H('/api/stage/scripts?uid=')} .. uid .. "&client=${c}&script=" .. urlenc(WANT) .. "&name=" .. urlenc(cn), hdr, TM)
+  if listBody then break end
+  if listErr.kind ~= "transport" and listErr.kind ~= "call" then break end
+  if attempt == 1 then say("koneksi lambat, mencoba lagi...", "\`8") if type(Sleep) == "function" then Sleep(1500) end end
+end
+if not listBody then
+  notify("Gagal cek UID", { why(listErr) }, "verify", listErr.code or ((listErr.kind == "call") and "transport" or listErr.kind))
+  return
+end
+if listBody:sub(1, 6) == "ERROR:" then
+  failCode(listBody:sub(7):match("^([%w_]+)") or listBody:sub(7), "verify")
+  return
+end
+if listBody:sub(1, 6) == "MITRA:" then
+  local msrc = listBody:sub(7):gsub("^\\r?\\n", "")
+  ${runMitra}
+  return
+end
+if listBody:sub(1, 3) ~= "OK:" then
+  notify("Respon tidak dikenal", { listBody:sub(1, 120) }, "verify", "bad_request")
+  return
+end
+local LIST = {}
+for item in listBody:sub(4):gmatch("[^,]+") do
+  local s = item:gsub("^%s*(.-)%s*$", "%1")
+  if s ~= "" then LIST[#LIST + 1] = s end
+end
+if #LIST == 0 then failCode("no_scripts", "verify") return end
+local scr = (#LIST == 1) and LIST[1] or pick(LIST)
+if not scr then say("dibatalkan", "\`8") return end
+local src, err
+for attempt = 1, 2 do
+  local body
+  body, err = http(B .. ${H('/api/stage/script?uid=')} .. uid .. "&script=" .. urlenc(scr) .. "&client=${c}&name=" .. urlenc(cn), hdr, TM)
+  if body then
+    if body:sub(1, 6) == "ERROR:" then
+      err = { kind = "license", status = 200, code = body:sub(7):match("^([%w_]+)") or body:sub(7) }
+      break
+    end
+    src = body
+    break
+  end
+  if err.kind ~= "transport" and err.kind ~= "call" then break end
+  if attempt == 1 then say("download script lambat, mencoba lagi...", "\`8") if type(Sleep) == "function" then Sleep(1500) end end
+end
+if not src then
+  if err.kind == "license" then failCode(err.code, "verify") return end
+  local lines = { why(err) }
+  if err.kind == "transport" or err.kind == "call" then
+    lines[#lines + 1] = "Loader private sudah diterima, tapi download script " .. scr .. " gagal."
+    lines[#lines + 1] = "Coba: ganti jaringan (WiFi/data), matikan VPN/DNS khusus, lalu jalankan ulang."
+  end
+  notify("Gagal mengambil script", lines, "verify", err.code or ((err.kind == "call") and "transport" or err.kind))
+  return
+end
+say("ok — " .. scr .. " (" .. math.floor(#src / 1024) .. " KB)", "\`2")
+LICENSE_UID, LICENSE_SCRIPT = uid, scr
+${run}
+`;
+  }
+
+  const list = '{' + scripts.map((s) => H(s)).join(',') + '}';
+
   const body = `local _K = {${key.join(',')}}
 local function _D(t) local r = {} for i = 1, #t do r[i] = string.char(t[i] ~ _K[((i - 1) % #_K) + 1]) end return table.concat(r) end
 ${LUA_HELPERS}${LUA_CIPHER}${luaHttp(c)}
@@ -354,7 +450,7 @@ end
 if not scr then say("dibatalkan", "\`8") return end
 local src, err
 for attempt = 1, 2 do
-  local t = os.time()
+  local t = math.floor(os.time())
   local n = tostring(math.random(100000, 9999999)) .. tostring(attempt)
   local mu = tostring(math.floor((tonumber(uid) or 0) * 31 + 648321 + (((t % 1000) + 7) * 17)))
   local d = enc(TK, uid .. ":" .. scr .. ":" .. t .. ":" .. n .. ":" .. mu .. ":" .. cn, t, n)
@@ -394,6 +490,7 @@ const STAGE_ERRORS = {
   banned: ['UID diblokir', 'Akses UID ini sedang diblokir admin.', 'Hubungi admin untuk info lebih lanjut.'],
   no_scripts: ['Tidak ada script', 'UID ini tidak punya script untuk client ini.', 'Cek role Discord-mu, atau pastikan memakai loader client yang benar (CGT/Bothax).'],
   script_mismatch: ['Script tidak dimiliki', 'Script yang diminta loader tidak terdaftar untuk UID ini.', 'Pakai loader dengan script "auto" atau cek role Discord-mu.'],
+  script_missing: ['File script hilang', 'File script belum ada di server.', 'Hubungi admin untuk upload ulang file script.'],
   stage_limited: ['Terlalu sering', 'Loader dijalankan terlalu sering untuk UID ini.', 'Tunggu sekitar 10 menit lalu coba lagi.'],
   stage_ip_blocked: ['Diblokir sementara', 'Jaringan ini meminta loader untuk terlalu banyak akun berbeda.', 'Tunggu 30 menit atau hubungi admin.'],
   emergency_uid: ['Loader Darurat untuk akun lain', 'Loader ini hanya untuk satu UID tertentu.', 'Jalankan di akun yang benar atau minta loader baru ke admin.'],
