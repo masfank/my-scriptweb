@@ -3439,7 +3439,7 @@ input[type='radio'] {
 
 .role-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 12px;
   margin-bottom: 14px;
 }
@@ -3456,6 +3456,12 @@ input[type='radio'] {
   justify-content: space-between;
   gap: 8px;
   align-items: flex-start;
+}
+.role-card-actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  flex: none;
 }
 .role-card-head > div {
   display: grid;
@@ -3668,4 +3674,132 @@ input[type='radio'] {
 .sync-log {
   margin-top: 8px;
   font-size: 13px;
+}
+
+/* Bot Discord Tabs & Multi-Script Role Picker */
+.bot-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.bot-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.bot-tab:hover {
+  color: var(--text-primary);
+  background: var(--bg-input);
+}
+.bot-tab.is-active {
+  background: var(--brand-bg);
+  color: var(--brand, #22c55e);
+}
+.bot-tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+.bot-tab.is-active .bot-tab-count {
+  background: var(--brand, #22c55e);
+  color: var(--brand-fg);
+}
+.bot-tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.bot-tab-dot.is-ok { background: #22c55e; }
+.bot-tab-dot.is-warn { background: #f59e0b; }
+.bot-tab-dot.is-off { background: #64748b; }
+
+.role-edit-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--brand, #22c55e);
+  background: var(--brand-bg);
+  font-size: 13px;
+  font-weight: 600;
+}
+.picker-head-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.picker-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.picker-group {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.picker-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.picker-group-head .picker-group-label {
+  margin: 0;
+}
+.btn-link {
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  color: var(--brand, #22c55e);
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-link:hover {
+  text-decoration: underline;
+}
+.script-check-card:has(input:checked) {
+  border-color: var(--brand, #22c55e);
+  background: var(--brand-bg);
+}
+@media (max-width: 640px) {
+  .bot-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .bot-tab {
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
 }

@@ -24,6 +24,8 @@ memang harus melakukan sesuatu setelah update.
 ## [3.6.0] — 2026-12-10 · Jam device tidak dicek (VMOS / VPhoneGaga), reset password admin
 
 ### Diubah
+- **Halaman Bot Discord (`/admin/bot`) dirapikan dengan navigasi Tabs** (`Role → Script`, `Slot UID Buyer`, `Sinkron Role`, `Pengaturan Bot`) dengan sinkronisasi hash URL agar tidak menumpuk ke bawah.
+- **Editor Role → Script untuk 1 role = 2+ script:** tombol **Ubah** pada tiap kartu role (otomatis mengisi Role ID, label, kuota, dan script yang sudah terpilih), auto-load mapping saat memilih role dari dropdown, highlight script terpilih, penghitung jumlah script, serta tombol **Pilih semua / Kosongkan** per grup client (CGT & Bothax).
 - **Error "jam device tidak sinkron" (`payload_expired`) tidak muncul lagi secara default.** Buyer yang menjalankan script di emulator seperti VMOS / VPhoneGaga (jamnya sering meleset) tetap bisa jalan. Berlaku untuk Loader Publik dan loader lama.
 - Kalau mau dinyalakan lagi: **Keamanan Loader → Cek jam device**, pilih toleransi 2 menit – 1 jam.
 - Halaman bantuan buyer (`/help`) tidak lagi menampilkan bagian **Alur loader** (Publik → Private → Script). Panduan Error versi admin tetap menampilkannya.

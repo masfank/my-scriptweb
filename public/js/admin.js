@@ -997,20 +997,164 @@ if (testWebhookBtn) {
   });
 }
 
-const discordRolePicker = document.getElementById('discord-role-picker');
-if (discordRolePicker) {
-  discordRolePicker.addEventListener('change', () => {
-    const opt = discordRolePicker.options[discordRolePicker.selectedIndex];
-    const roleIdInput = document.getElementById('role_id');
-    const labelInput = document.getElementById('label');
-    if (roleIdInput && discordRolePicker.value) {
-      roleIdInput.value = discordRolePicker.value;
+(function botPageUx() {
+  const tabBtns = Array.from(document.querySelectorAll('[data-tab-btn]'));
+  const tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
+  if (tabBtns.length > 0 && tabPanels.length > 0) {
+    const valid = new Set(tabPanels.map((p) => p.dataset.tabPanel));
+    const activate = (id, syncHash) => {
+      const target = valid.has(id) ? id : tabPanels[0].dataset.tabPanel;
+      for (const b of tabBtns) {
+        const on = b.dataset.tabBtn === target;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      }
+      for (const p of tabPanels) {
+        p.hidden = p.dataset.tabPanel !== target;
+      }
+      try { localStorage.setItem('bot_active_tab', target); } catch { /* ignore */ }
+      if (syncHash && window.location.hash !== '#' + target) {
+        history.replaceState(null, '', '#' + target);
+      }
+    };
+    const fromHash = window.location.hash.replace(/^#/, '');
+    let initial = valid.has(fromHash) ? fromHash : '';
+    if (!initial) {
+      try { initial = localStorage.getItem('bot_active_tab') || ''; } catch { /* ignore */ }
     }
-    if (labelInput && opt && opt.dataset.roleName) {
-      labelInput.value = opt.dataset.roleName;
+    activate(initial || 'roles', false);
+    for (const b of tabBtns) {
+      b.addEventListener('click', () => activate(b.dataset.tabBtn, true));
     }
-  });
-}
+    window.addEventListener('hashchange', () => {
+      const h = window.location.hash.replace(/^#/, '');
+      if (valid.has(h)) activate(h, false);
+    });
+  }
+
+  const form = document.getElementById('role-script-form');
+  const editor = document.getElementById('role-editor');
+  if (!form) return;
+
+  const picker = document.getElementById('discord-role-picker');
+  const roleIdInput = document.getElementById('role_id');
+  const labelInput = document.getElementById('label');
+  const maxInput = document.getElementById('role_max_uids');
+  const editBanner = document.getElementById('role-edit-banner');
+  const editBannerText = document.getElementById('role-edit-banner-text');
+  const resetBtn = document.getElementById('role-edit-reset');
+  const countBadge = document.getElementById('role-script-count');
+  const clearBtn = document.getElementById('role-script-clear');
+  const saveBtn = document.getElementById('role-save-btn');
+  const checkboxes = Array.from(form.querySelectorAll('input[type="checkbox"][name="scripts"]'));
+
+  const rulesById = new Map();
+  for (const btn of document.querySelectorAll('[data-edit-role]')) {
+    try {
+      const data = JSON.parse(btn.dataset.editRole);
+      if (data && data.role_id) rulesById.set(data.role_id, { data, btn });
+    } catch { /* ignore */ }
+  }
+
+  const updateScriptCount = () => {
+    const n = checkboxes.filter((cb) => cb.checked).length;
+    if (countBadge) {
+      countBadge.textContent = `${n} dipilih`;
+      countBadge.className = n >= 2 ? 'badge badge-active' : n === 1 ? 'badge badge-info' : 'badge badge-muted';
+    }
+    for (const group of form.querySelectorAll('[data-picker-group]')) {
+      const gBoxes = Array.from(group.querySelectorAll('input[type="checkbox"][name="scripts"]'));
+      const toggleBtn = group.querySelector('[data-toggle-group]');
+      if (toggleBtn && gBoxes.length) {
+        const allChecked = gBoxes.every((cb) => cb.checked);
+        toggleBtn.textContent = allChecked ? 'Lepas semua' : 'Pilih semua';
+      }
+    }
+  };
+
+  const setEditMode = (rule) => {
+    if (rule) {
+      if (editBanner && editBannerText) {
+        editBannerText.textContent = `Mengubah role "${rule.label || rule.role_id}" (${(rule.scripts || []).length} script saat ini)`;
+        editBanner.hidden = false;
+      }
+      if (saveBtn) saveBtn.textContent = 'Simpan Perubahan Role';
+    } else {
+      if (editBanner) editBanner.hidden = true;
+      if (saveBtn) saveBtn.textContent = 'Simpan Role';
+    }
+  };
+
+  const loadRoleIntoForm = (rule, openBox) => {
+    if (!rule) return;
+    if (picker) picker.value = Array.from(picker.options).some((o) => o.value === rule.role_id) ? rule.role_id : '';
+    if (roleIdInput) roleIdInput.value = rule.role_id || '';
+    if (labelInput) labelInput.value = rule.label || '';
+    if (maxInput) maxInput.value = String(rule.max_uids || 1);
+    const wanted = new Set(Array.isArray(rule.scripts) ? rule.scripts : []);
+    for (const cb of checkboxes) cb.checked = wanted.has(cb.value);
+    setEditMode(rule);
+    updateScriptCount();
+    if (openBox && editor) {
+      editor.open = true;
+      editor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
+  for (const btn of document.querySelectorAll('[data-edit-role]')) {
+    btn.addEventListener('click', () => {
+      try {
+        loadRoleIntoForm(JSON.parse(btn.dataset.editRole), true);
+      } catch { /* ignore */ }
+    });
+  }
+
+  if (picker) {
+    picker.addEventListener('change', () => {
+      const val = picker.value;
+      if (!val) return;
+      const existing = rulesById.get(val);
+      if (existing) {
+        loadRoleIntoForm(existing.data, false);
+        return;
+      }
+      const opt = picker.options[picker.selectedIndex];
+      if (roleIdInput) roleIdInput.value = val;
+      if (labelInput && opt && opt.dataset.roleName) labelInput.value = opt.dataset.roleName;
+      setEditMode(null);
+    });
+  }
+
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      form.reset();
+      for (const cb of checkboxes) cb.checked = false;
+      setEditMode(null);
+      updateScriptCount();
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      for (const cb of checkboxes) cb.checked = false;
+      updateScriptCount();
+    });
+  }
+
+  for (const tbtn of form.querySelectorAll('[data-toggle-group]')) {
+    tbtn.addEventListener('click', () => {
+      const group = tbtn.closest('[data-picker-group]');
+      if (!group) return;
+      const gBoxes = Array.from(group.querySelectorAll('input[type="checkbox"][name="scripts"]'));
+      const allChecked = gBoxes.every((cb) => cb.checked);
+      for (const cb of gBoxes) cb.checked = !allChecked;
+      updateScriptCount();
+    });
+  }
+
+  for (const cb of checkboxes) cb.addEventListener('change', updateScriptCount);
+  updateScriptCount();
+})();
 
 refreshFilter();
 

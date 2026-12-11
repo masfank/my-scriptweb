@@ -118,7 +118,7 @@ exports.saveConfig = asyncHandler(async (req, res) => {
     };
   });
 
-  return res.redirect('/admin/bot?ok=' + encodeURIComponent('Pengaturan Bot Discord disimpan dan langsung aktif.'));
+  return res.redirect('/admin/bot?ok=' + encodeURIComponent('Pengaturan Bot Discord disimpan dan langsung aktif.') + '#settings');
 });
 
 exports.addRoleScript = asyncHandler(async (req, res) => {
@@ -202,10 +202,10 @@ exports.setMaxWeb = asyncHandler(async (req, res) => {
     note: req.body.note,
   });
   if (!outcome.body.ok) {
-    return res.redirect('/admin/bot?err=' + encodeURIComponent(outcome.body.message || outcome.body.error));
+    return res.redirect('/admin/bot?err=' + encodeURIComponent(outcome.body.message || outcome.body.error) + '#slot');
   }
   const scope = outcome.body.role_id ? `role ${outcome.body.label}` : 'kuota umum';
-  return res.redirect('/admin/bot?ok=' + encodeURIComponent(`Kuota ${scope} untuk ${outcome.body.discord_id} diatur ke ${outcome.body.max_uids}.`));
+  return res.redirect('/admin/bot?ok=' + encodeURIComponent(`Kuota ${scope} untuk ${outcome.body.discord_id} diatur ke ${outcome.body.max_uids}.`) + '#slot');
 });
 
 exports.addUid = asyncHandler(async (req, res) => {
