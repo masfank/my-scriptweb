@@ -420,9 +420,21 @@ function syncAuthModeUi() {
   const authMode = v === 'stage' ? 'stage' : v === 'secret' && appSecret ? 'secret' : 'token';
   if (genTokenGroup) genTokenGroup.hidden = authMode !== 'token';
   if (genMode) {
-    /* loader bertahap punya satu format; pilihan obfuscation hanya untuk loader lama */
+    /* Loader Publik mendukung Full & Compact; opsi obfuscation hanya untuk loader lama. */
     const modeGroup = genMode.closest('.field-group');
-    if (modeGroup) modeGroup.hidden = authMode === 'stage';
+    if (modeGroup) modeGroup.hidden = false;
+    for (const opt of genMode.options) {
+      if (authMode === 'stage') {
+        const allow = opt.value === 'full' || opt.value === 'mini';
+        opt.hidden = !allow;
+        opt.disabled = !allow;
+      } else if (!opt.dataset.bothaxOnly) {
+        opt.hidden = false;
+        opt.disabled = false;
+      }
+    }
+    const sel = genMode.options[genMode.selectedIndex];
+    if (sel && sel.disabled) genMode.value = 'full';
   }
   const hint = document.getElementById('gen-auth-hint');
   if (hint) {

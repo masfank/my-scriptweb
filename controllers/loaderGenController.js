@@ -19,8 +19,10 @@ exports.show = asyncHandler(async (req, res) => {
   /* Loader Publik (bertahap): aman dibagikan, tidak berisi app_secret. */
   if (req.query.auth === 'stage') {
     try {
+      const mode = req.query.mode === 'mini' ? 'mini' : 'full';
       const out = renderPublicLoader({
         client: client0,
+        mode,
         baseUrl: typeof req.query.base === 'string' ? req.query.base : '',
         stageKey: await stageSession.ensureStageKey(),
         script: typeof req.query.script === 'string' ? req.query.script : 'auto',

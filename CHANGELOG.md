@@ -29,12 +29,14 @@ memang harus melakukan sesuatu setelah update.
 - Halaman bantuan buyer (`/help`) tidak lagi menampilkan bagian **Alur loader** (Publik → Private → Script). Panduan Error versi admin tetap menampilkannya.
 
 ### Baru
+- **Loader Publik versi Compact (`mini`)** di Generator Loader (CGT & Bothax): kode diringkas jadi 1 baris di bawah komentar header, namun seluruh info error (`REASONS`, `why()`, `/help#...`, panduan jaringan, dan `/api/report`) tetap dipertahankan.
 - **Reset password admin dari terminal:** `npm run reset-password -- <username>` (password diketik tersembunyi, hanya `password_hash` yang berubah). Tanpa argumen menampilkan daftar akun.
 
 ### Keamanan
 - Anti-replay tetap aktif: URL request yang dikirim ulang persis sama tetap ditolak (`replay_detected`). Ingatan anti-replay diperpanjang dari 3 menit ke 24 jam (maks 200.000 entri) karena jam device tidak lagi dibatasi.
 
 ### Catatan teknis
+- `utils/stageLoader.js`: `renderPublicLoader({ ..., mode })` mendukung `mode: 'mini'` (compact); `controllers/loaderGenController.js` meneruskan `req.query.mode`; `public/js/admin.js` membuka pilihan `Full Loader` & `Compact Loader (Pendek)` saat `auth === 'stage'`.
 - `cryptoPayload.verifyAndUnpackPayload({ ..., maxSkewSec })`: 0 = tidak dicek (default). `cryptoPayload.maxSkewFrom(settings)` membaca `settings.clock_skew_sec` (integer ≥ 0). Endpoint `POST /admin/secret/clock`.
 - File baru: `db/reset-password.js` (script npm `reset-password`), `tests/reset-password.test.js`, `tests/clock-skew.test.js`.
 

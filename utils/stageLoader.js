@@ -183,13 +183,14 @@ cn = tostring(cn or ""):gsub("\`.", ""):gsub("[:\\r\\n]", ""):gsub("^%s*(.-)%s*$
 /* Loader Publik                                                             */
 /* ------------------------------------------------------------------------- */
 
-function renderPublicLoader({ client, baseUrl, stageKey, script = 'auto', timeout = 30000, emergencyId = '', emergencyUid = '', expires = '' }) {
+function renderPublicLoader({ client, baseUrl, stageKey, script = 'auto', timeout = 30000, emergencyId = '', emergencyUid = '', expires = '', mode = 'full' }) {
   const c = normalizeClient(client) || 'cgt';
   const base = String(baseUrl || '').trim().replace(/\/+$/, '');
   if (!BASE_RE.test(base)) throw new Error('baseUrl tidak valid');
   if (!KEY_RE.test(String(stageKey || ''))) throw new Error('stage key belum dibuat');
   const scr = String(script || 'auto').trim() || 'auto';
   if (scr !== 'auto' && !/^[A-Za-z0-9_-]{1,64}$/.test(scr)) throw new Error('nama script tidak valid');
+  const isCompact = mode === 'mini';
 
   const ua = c === 'bothax' ? 'Bothax-Stage-Loader' : 'CGT-Stage-Loader';
   const runPrivate = c === 'bothax'
@@ -204,17 +205,22 @@ if not (okr and q) then say("RunThread menolak loader private", "\`4") end`;
   const header = emergencyId
     ? `-- LOADER DARURAT (${c === 'bothax' ? 'Bothax' : 'CGT'}) — khusus UID ${emergencyUid}, berlaku s/d ${expires}.
 -- Alternatif sementara kalau Loader Publik gagal (timeout/diblokir). Jangan dibagikan.`
-    : `-- Loader Publik (${c === 'bothax' ? 'Bothax' : 'CGT'}) — aman dibagikan ke semua buyer.
+    : isCompact
+      ? `-- Loader Publik (${c === 'bothax' ? 'Bothax' : 'CGT'}) [Compact] — aman dibagikan ke semua buyer.`
+      : `-- Loader Publik (${c === 'bothax' ? 'Bothax' : 'CGT'}) — aman dibagikan ke semua buyer.
 -- Tidak berisi kunci script: server membuat Loader Private sekali pakai per UID.`;
   const hdrExtra = emergencyId ? `, ["X-Emergency-Id"] = ${luaString(emergencyId)}` : '';
 
-  return `${header}
-local CFG = {
+  const cfgBlock = isCompact
+    ? `local CFG = { baseUrl = ${luaString(base)}, key = ${luaString(stageKey)}, script = ${luaString(scr)}, timeout = ${Number(timeout) || 30000} }`
+    : `local CFG = {
   baseUrl = ${luaString(base)},
   key     = ${luaString(stageKey)},
   script  = ${luaString(scr)},   -- "auto" = pilih dari daftar script milik UID
   timeout = ${Number(timeout) || 30000},       -- ms per percobaan
-}
+}`;
+
+  const body = `${cfgBlock}
 ${LUA_HELPERS}${LUA_CIPHER}${luaHttp(c)}${LUA_PLAYER}
 local B = CFG.baseUrl
 local hdr = { ["User-Agent"] = ${luaString(ua)}, ["X-Client"] = ${luaString(c)}${hdrExtra} }
@@ -252,8 +258,14 @@ if not src then
     : `, B .. "/api/report?stage=init&status=" .. tostring(err.status or 0) .. "&detail=" .. urlenc(err.code or err.detail or "-") .. "&uid=" .. uid .. "&char=" .. urlenc(cn), "GET", hdr, "", 5000`})
   return
 end
-${runPrivate}
-`;
+${runPrivate}`;
+
+  if (isCompact) {
+    const minified = body.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join(' ');
+    return `${header}\n${minified}\n`;
+  }
+
+  return `${header}\n${body}\n`;
 }
 
 /* ------------------------------------------------------------------------- */

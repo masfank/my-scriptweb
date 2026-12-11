@@ -274,6 +274,25 @@ test('e2e Lua: Loader Publik → Private → script jalan', { skip: !LUA || !HAV
   assert.equal(r.out, `alpha:${UID}`, r.log);
 });
 
+test('e2e Lua: Loader Publik Compact (mini) → Private → script jalan & info error tetap ada', { skip: !LUA || !HAVE_CURL }, () => {
+  const full = renderPublicLoader({ client: 'cgt', baseUrl: BASE, stageKey: STAGE_KEY, mode: 'full' });
+  const mini = renderPublicLoader({ client: 'cgt', baseUrl: BASE, stageKey: STAGE_KEY, mode: 'mini' });
+  assert.equal(mini.trim().split(/\r?\n/).length, 2, 'compact harus 2 baris (header + 1 baris kode)');
+  assert.ok(mini.length < full.length, 'compact harus lebih pendek dari full');
+  assert.ok(mini.includes('REASONS') && mini.includes('/help#') && mini.includes('/api/report'), 'info error harus tetap ada');
+
+  const ok = runLua(mini, UID);
+  assert.equal(ok.out, `alpha:${UID}`, ok.log);
+
+  const err = runLua(mini, '424242');
+  assert.equal(err.out, 'nil');
+  assert.match(err.log, /UID ini belum masuk whitelist/, err.log);
+
+  const bhMini = renderPublicLoader({ client: 'bothax', baseUrl: BASE, stageKey: STAGE_KEY, mode: 'mini' });
+  assert.equal(bhMini.trim().split(/\r?\n/).length, 2);
+  assert.equal(runLua(bhMini, '434343').out, 'loader-mitra:434343');
+});
+
 test('e2e Lua (Bothax): UID tak terdaftar → loader mitra dijalankan', { skip: !LUA }, () => {
   const loader = renderPublicLoader({ client: 'bothax', baseUrl: BASE, stageKey: STAGE_KEY });
   const r = runLua(loader, '434343');
