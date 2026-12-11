@@ -3,7 +3,10 @@
 const store = require('../db/store');
 const asyncHandler = require('../middleware/asyncHandler');
 const buyerQuota = require('../utils/buyerQuota');
-const { getBotStatus, getGuildRoles } = require('../bot/discordBot');
+const { inferScriptClient } = require('../utils/scriptClient');
+const { getBotStatus, getGuildRoles, syncAllRoles } = require('../bot/discordBot');
+const roleSync = require('../bot/roleSync');
+const { formatWib, timeAgo } = require('../utils/time');
 
 const ROLE_ID_RE = /^\d{15,22}$/;
 
@@ -32,7 +35,22 @@ exports.showPage = asyncHandler(async (req, res) => {
     admin_role_ids: Array.isArray(cfg.admin_role_ids) ? cfg.admin_role_ids : [],
     default_scripts: Array.isArray(cfg.default_scripts) ? cfg.default_scripts : [],
     role_scripts: Array.isArray(cfg.role_scripts) ? cfg.role_scripts : [],
+    auto_sync: cfg.auto_sync !== false,
   };
+
+  /* info tambahan untuk tampilan: client tiap script, script milik mitra, UID per role */
+  const scriptInfo = {};
+  const fileSet = new Set(files.map((f) => f.name));
+  for (const name of scripts) {
+    const meta = data.scripts[name] || {};
+    scriptInfo[name] = { client: inferScriptClient(name, meta), partner: meta.partner || '', missing: !fileSet.has(name) };
+  }
+  const rules = buyerQuota.getRoleRules(data);
+  const roleUidCount = {};
+  for (const entry of Object.values(data.whitelist || {})) {
+    for (const id of buyerQuota.entryRoleIds(entry, rules)) roleUidCount[id] = (roleUidCount[id] || 0) + 1;
+  }
+  const roleNames = Object.fromEntries(getGuildRoles().map((r) => [r.id, r.name]));
 
   const uidCounts = {};
   for (const entry of Object.values(data.whitelist || {})) {
@@ -56,7 +74,18 @@ exports.showPage = asyncHandler(async (req, res) => {
     discordRoles: getGuildRoles(),
     botConfig,
     scripts,
+    scriptInfo,
+    roleUidCount,
+    roleNames,
     buyers,
+    sync: (() => {
+      const s = roleSync.status(data);
+      return {
+        ...s,
+        lastSweepDisplay: s.lastSweep ? `${formatWib(s.lastSweep.at)} (${timeAgo(s.lastSweep.at)})` : '',
+        events: s.events.slice(0, 10).map((e) => ({ ...e, when: formatWib(e.at), ago: timeAgo(e.at) })),
+      };
+    })(),
     msg: typeof req.query.ok === 'string' ? req.query.ok : null,
     err: typeof req.query.err === 'string' ? req.query.err : null,
   });
@@ -85,6 +114,7 @@ exports.saveConfig = asyncHandler(async (req, res) => {
       admin_role_ids: adminRoleIds,
       default_scripts: defaultScripts,
       role_scripts: Array.isArray(prev.role_scripts) ? prev.role_scripts : [],
+      auto_sync: req.body.auto_sync === '1',
     };
   });
 
@@ -129,10 +159,21 @@ exports.addRoleScript = asyncHandler(async (req, res) => {
       admin_role_ids: Array.isArray(prev.admin_role_ids) ? prev.admin_role_ids : [],
       default_scripts: Array.isArray(prev.default_scripts) ? prev.default_scripts : [],
       role_scripts: list,
+      ...(prev.auto_sync === false ? { auto_sync: false } : {}),
     };
   });
 
   return res.redirect('/admin/bot?ok=' + encodeURIComponent(`Mapping role ${label || roleId} → ${scripts.join(', ')} disimpan (maks ${maxUids} UID/buyer).`));
+});
+
+/** Tombol "Sinkron sekarang": cek role Discord semua buyer, cabut yang sudah tidak dimiliki. */
+exports.syncRoles = asyncHandler(async (req, res) => {
+  const r = await syncAllRoles({ explicitOnly: req.body.include_legacy !== '1' });
+  if (!r.ok) return res.redirect('/admin/bot?err=' + encodeURIComponent(r.message || 'Sinkron gagal.') + '#sync');
+  const msg = r.changed.length
+    ? `${r.checked} buyer dicek, akses ${r.changed.length} buyer dicabut (lihat riwayat).`
+    : `${r.checked} buyer dicek — semua sesuai role Discord.`;
+  return res.redirect('/admin/bot?ok=' + encodeURIComponent(msg) + '#sync');
 });
 
 exports.removeRoleScript = asyncHandler(async (req, res) => {

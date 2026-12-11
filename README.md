@@ -1,5 +1,8 @@
 # Lisensi UID — Web License Server untuk Script Lua CGT
 
+> Riwayat perubahan: [`CHANGELOG.md`](CHANGELOG.md) (juga tampil di panel → **Perubahan**).
+> Untuk AI/agen koding: baca [`AGENTS.md`](AGENTS.md) dulu.
+
 Server lisensi berbasis UID: buyer menjalankan loader sekali, server mengembalikan source Lua kalau UID ada di whitelist, atau `ERROR:<alasan>` kalau tidak. Admin mengelola whitelist, script, dan secret lewat panel web.
 
 ## Fitur
@@ -194,7 +197,7 @@ Selalu `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store`. Has
 |`ERROR:script_missing`|File `data/scripts/<script>.lua` tidak ada|
 |`ERROR:token_revoked`|Token dinonaktifkan tepat saat request berjalan|
 |`ERROR:encrypted_payload_required`|Request plaintext `?uid=` — panel versi ini hanya menerima payload terenkripsi `?d=&t=&n=`|
-|`ERROR:payload_expired`|Timestamp payload lebih dari 90 detik dari jam server (cek jam device buyer)|
+|`ERROR:payload_expired`|Jam device buyer meleset melebihi toleransi. **Default tidak dicek** (VMOS/VPhoneGaga aman); bisa dinyalakan di Keamanan Loader → Cek jam device|
 |`ERROR:replay_detected`|Payload yang persis sama sudah dipakai; URL lama tidak bisa diputar ulang|
 |`ERROR:tampered_math_uid`|`mathUid` di payload tidak cocok dengan uid+timestamp|
 |`ERROR:decryption_failed` / `ERROR:malformed_payload`|Kunci payload tidak cocok (token/secret beda) atau isi payload rusak|
@@ -319,7 +322,80 @@ RunThread(res.content, SCRIPT)
 Urutan argumen `MakeRequest` berbeda antar build CGT. Sesuaikan pemanggilannya; server hanya
 peduli pada URL dan header `X-Buyer-Token`.
 
+## Loader Bertahap (Publik → Private → Script)
+
+Cara distribusi yang disarankan. Tidak ada token per buyer; akses tetap ditentukan whitelist UID
+yang diisi bot dari role Discord.
+
+```
+Loader Publik  ── GET /api/stage (payload dikunci stage_key) ──▶ server
+   ▲  satu file untuk semua buyer, TANPA app_secret               │ cek UID di whitelist + role
+   │                                                             ▼
+Loader Private ◀── dibuat per request: tiket 3 menit, 1 UID, daftar script milik UID saja
+   │  (kalau UID ditolak: loader private berisi pesan error + dialog in-game, lapor ke panel)
+   └── GET /api/verify (X-Stage-Ticket) ──▶ source script (base64, gzip bila didukung)
+```
+
+- Membongkar Loader Publik hanya menghasilkan `stage_key`, yang **tidak bisa** dipakai langsung
+  ke `/api/verify`. Setiap tiket terikat ke 1 UID terdaftar, 1 script, maks 2x ambil (1 retry),
+  dan kedaluwarsa 3 menit.
+- Batas: 12 stage / 10 menit per UID, dan 1 IP hanya boleh meminta stage untuk 2 pemilik
+  berbeda / 30 menit (mencegah scraping pakai daftar UID orang lain).
+- Buat dari panel: **Keamanan Loader → Buat Loader Publik** (atau Generator Loader → mode
+  "Loader Bertahap"). Kalau Loader Publik bocor dan disalahgunakan: **Rotasi Kunci Loader Publik**.
+- **Loader lama tetap jalan** (secret global & token). Setelah semua buyer pindah, centang
+  "Wajib bertahap" untuk menolak loader secret lama (loader token tetap diterima).
+- Tiket disimpan di memori: restart server cukup membuat buyer menjalankan ulang loader.
+
+### Halaman Loader Private (`/admin/loader-private`)
+
+- **Diagnosa UID** — masukkan UID buyer; panel memeriksa setiap tahap (stage aktif, whitelist,
+  status, script per client, file .lua ada, role, batas UID, IP bersama, request terakhir) dan menunjuk
+  masalah utamanya beserta penyebab, langkah admin, pesan siap-salin untuk buyer, dan tombol
+  perbaikan (Unban, Reset batas UID & IP, Ikat role, Daftarkan UID).
+- **Error 24 jam terakhir** — dikelompokkan per jenis, dengan UID yang terdampak.
+- **Loader Darurat** — alternatif sementara untuk satu UID: berlaku 6–72 jam, timeout 60 detik,
+  tidak kena batas UID, bisa memakai base URL alternatif (mis. domain Railway asli kalau
+  custom domain diblokir ISP buyer). Bisa dicabut kapan saja.
+- **Panduan error** — `/admin/loader-private/docs` (versi admin) dan `/help` (publik, untuk buyer).
+  Dialog error di game menampilkan link `/help#<kode>`. Semua kode ada di `utils/errorCatalog.js`;
+  test `tests/error-catalog.test.js` gagal kalau server mengirim kode yang belum didokumentasikan.
+
+## Mitra (penjual lain dengan loader sendiri)
+
+Untuk penjual lain (mis. hanya jual script Bothax) yang punya loader sendiri. Buyer mitra memakai
+**Loader Publik yang sama**. Atur di **Mitra** (`/admin/partners`, khusus Admin).
+
+**1. Loader mitra.** Tempel isi loader mitra di form (disimpan sebagai script biasa, mis.
+`zuante-loader`, client Bothax) atau pilih script yang sudah ada. Loader dikirim apa adanya.
+Panel memberi peringatan kalau loader berisi token GitHub teks biasa / pengacakan XOR lemah.
+
+**2. Role Discord (deteksi otomatis).** Di **Bot Discord**, mapping role buyer mitra → script loader
+mitra (+ kuota UID per role). Buyer mitra cukup `!add <uid> <role>` seperti buyermu; Loader Publik
+lalu memberi loader mitra lewat tiket seperti script biasa.
+
+**3. Cadangan.** Kalau dicentang: UID yang **tidak terdaftar di panel ini**, atau terdaftar tapi tidak
+punya script untuk client itu (mis. buyer CGT-mu yang menjalankan loader Bothax), **langsung
+menjalankan loader mitra** — tanpa pesan "UID belum terdaftar". Cadangan hanya untuk client mitra
+(Bothax); request CGT tetap mendapat pesan biasa. UID yang di-ban di panel ini tetap ditolak.
+Log: `via = partner`, detail `loader mitra: <id>`; `!diag` menyebutkannya.
+
+**4. Daftar UID GitHub/Pastebin (opsional).** Link daftar UID disinkron tiap `interval` menit (gagal =
+daftar terakhir tetap dipakai). Format: satu UID per baris (`uid nama`, `uid|2027-01-31`, komentar
+`--`/`#`), JSON (`["123"]`, `{"123": "2027-01-31"}`, `[{"uid", "expires", "status"}]`, dibungkus
+`uids`/`whitelist`/`users`/`data`), atau tabel Lua. Script untuk UID di daftar bisa di-upload atau
+ditarik dari repo GitHub (`Nama=path.lua`); repo private butuh **Token GitHub** yang diisi di form
+(read-only, satu repo). Token tampil `••••1234`, tidak ke buyer, tidak ikut backup.
+
+Semua akses mitra hanya lewat loader bertahap; loader lama tetap whitelist saja.
+
 ## Bot Discord & kuota per role
+
+**Sinkron role otomatis** (butuh *Server Members Intent* di Discord Developer Portal): role buyer dicabut
+di Discord atau buyer keluar server → akses script role itu otomatis dicabut dari UID-nya. Bot juga
+memeriksa semua buyer saat online dan tiap 6 jam. Status, tombol **Sinkron sekarang**, dan riwayat ada
+di panel **Bot Discord**. Cadangan manual: `!sync @buyer` / `!sync` (semua buyer).
+
 
 Mapping **Role → Script** di `/admin/bot` menyimpan `max_uids` (default 1): batas UID per buyer
 untuk role tersebut. Admin bisa meng-override nilai itu untuk satu buyer lewat tabel
@@ -330,12 +406,38 @@ untuk role tersebut. Admin bisa meng-override nilai itu untuk satu buyer lewat t
 !setmax @buyer PTHT 1     # PTHT tetap 1 UID
 ```
 
-- `!add <uid> [role]` — daftar UID. Role wajib dicantumkan kalau buyer punya lebih dari satu
-  role buyer; buyer harus benar-benar memegang role itu (termasuk Admin). Script dari role yang
-  masih dipegang bisa menempel di UID yang sama; script role yang sudah tidak dipegang dibersihkan.
-- `!myuid` — lihat daftar UID dan kuota per role yang masih dipegang, lengkap dengan UID yang dihitung di tiap role.
-- `!addrole` / `!delrole` — beri/cabut role buyer. `!delrole` juga mencabut script role itu dari
-  UID buyer, kecuali script tersebut masih diberikan role lain atau default script.
+**Role terikat per UID.** Setiap UID menyimpan `roles` (role saat didaftarkan). Buyer dengan
+2 role yang mendaftarkan 1 UID hanya mendapat script role yang dipilih — role kedua memakai UID
+sendiri, kecuali buyer sengaja mendaftarkan UID yang sama untuk role itu. `!addrole` tidak lagi
+menempelkan script ke semua UID buyer. Entri lama tanpa `roles` tetap dihitung dari script-nya.
+
+Buyer:
+
+- `!add <uid> [role]` — daftar UID untuk satu role (wajib sebut role kalau punya >1).
+- `!myuid` — daftar UID, role tiap UID, terakhir dipakai, dan kuota per role.
+- `!unreg <uid>` — lepas UID milik sendiri (slot kuota kembali).
+- `!error` — daftar jenis error loader; `!error <kode/kata>` — penyebab & solusi (mis. `!error timeout`, `!error not_found`). Admin juga melihat langkah admin.
+
+Admin (`!help` menampilkan semuanya):
+
+|Command|Fungsi|
+|---|---|
+|`!uid <uid>`|Detail UID + 5 aktivitas terakhir (WIB)|
+|`!buyer @buyer`|Role Discord, kuota per role, semua UID buyer|
+|`!sync [@buyer]`|Cadangan sinkron role: cabut akses role yang sudah tidak dipegang (tanpa @ = semua buyer)|
+|`!diag <uid>`|Diagnosa buyer gagal/timeout dari log server & laporan device (+ status mitra, saran `!error`)|
+|`!error [kode/kata]`|Jenis error, penyebab, langkah buyer & admin, alternatif sementara|
+|`!logs <uid\|@buyer> [n]`, `!recent [n]`, `!failed [n]`|Log aktivitas / kegagalan terbaru|
+|`!find <teks>`|Cari UID dari nama char / catatan|
+|`!stats`, `!roles`, `!scripts`|Ringkasan server, mapping role, daftar script|
+|`!forceadd <uid> @buyer <role>`|Daftarkan UID untuk buyer (bypass kuota/kepemilikan)|
+|`!bind <uid> <role> [--force]`, `!unbind <uid> <role>`|Ikat/lepas role di satu UID|
+|`!moveuid <lama> <baru>`|Buyer ganti akun: role, script, config ikut pindah|
+|`!transfer <uid> @buyer`|Pindah pemilik UID|
+|`!ban <uid> [alasan]`, `!unban <uid>`|Ban/unban satu UID|
+|`!banbuyer @buyer`, `!unbanbuyer @buyer`|Ban/unban semua UID buyer|
+|`!note <uid> <teks>`, `!del <uid>`|Catatan / hapus UID|
+|`!addrole`, `!delrole`, `!setmax`, `!sync @buyer`|Role & kuota; `sync` mencabut akses role yang sudah tidak dipegang|
 
 Contoh: buyer dengan PNB 2 + PTHT 1 bisa mendaftarkan 2 UID `PNB` dan 1 UID `autofind`.
 UID PTHT berikutnya ditolak dengan `quota_exceeded`, walaupun kuota PNB masih ada.
@@ -361,6 +463,9 @@ mapping role yang cocok.
 ```
 
 ## Panel admin
+
+Admin baru: buka **Panduan Admin** (`/admin/panduan`) — cara kerja, langkah tugas umum, dan arti tiap menu.
+Setiap halaman juga punya kotak **Cara pakai halaman ini** (bisa ditutup).
 
 - **Login** — `/login`. Cookie session 8 jam; logout lewat tombol di kanan atas.
 - **Dashboard** — kartu Total / Aktif / Banned, form tambah UID dengan **checkbox script (boleh lebih dari satu)** + note, filter `q` (UID, note, atau nama script) dan status, tabel dengan tombol **Edit**, **Ban/Unban**, dan **Hapus** (dua terakhir tanpa reload).
@@ -471,4 +576,6 @@ jadi kuota per role ikut terbawa saat restore/update.
 |`ERROR:script_missing`|File `data/scripts/<name>.lua` terhapus / belum dibuat di server yang benar.|
 |Login gagal padahal password benar|Admin belum di-seed di server itu, atau `SESSION_SECRET` berubah (cookie lama tidak valid). Seed ulang dengan `--force`.|
 |Semua data hilang setelah redeploy|Tidak ada volume persisten. Set `DATA_DIR` ke mount volume.|
+|Satu buyer selalu "request timeout" di game, buyer lain aman, base URL bisa dibuka di browser|Request dari game tidak sampai server (lihat `!diag <uid>`: "belum ada request"). Penyebab umum: DNS/ISP/VPN di device itu, atau script besar di koneksi lambat. Minta ganti WiFi ↔ data seluler, matikan VPN/DNS khusus (1.1.1.1/AdGuard), coba DNS 8.8.8.8. Loader kini default timeout 30 detik + 1x retry otomatis, dan balasan dikompres gzip bila didukung. Kalau tetap gagal, naikkan `timeout` di CFG loader (maks 60000).|
+|Waktu di panel/log beda dengan jam lokal|Semua tampilan memakai WIB (Asia/Jakarta). File log harian `data/logs/YYYY-MM-DD.json` juga mengikuti tanggal WIB.|
 |Buyer kena `ERROR:rate_limited`|Lebih dari 20 verify/menit dari IP yang sama (bisa karena NAT). Naikkan limit atau minta buyer pakai IP lain.|

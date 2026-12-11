@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090b">
+  <title>Bantuan Loader — Lisensi UID</title>
+  <link rel="stylesheet" href="/css/admin.css?v=<%= adminCssVersion %>">
+</head>
+<body>
+  <main class="help-shell">
+    <header class="help-head">
+      <span class="brand"><span class="brand-mark" aria-hidden="true">LU</span><span>Bantuan Loader</span></span>
+      <h1>Loader gagal? Cari kode error-nya di sini.</h1>
+      <p class="muted">Kode error muncul di dialog game dan console, mis. <code>not_found</code> atau <code>transport</code>. Klik kode di daftar untuk langsung ke penjelasannya.</p>
+    </header>
+
+    <%- include('partials/error_docs', { catalog: catalog, stageLabel: stageLabel, whoLabel: whoLabel, isAdmin: false }) %>
+  </main>
+</body>
+</html>

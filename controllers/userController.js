@@ -1,5 +1,7 @@
 'use strict';
 
+const { formatWib } = require('../utils/time');
+
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const store = require('../db/store');
@@ -9,8 +11,7 @@ const USERNAME_RE = /^[A-Za-z0-9_.-]{3,32}$/;
 const PASS_MIN = 6;
 
 function displayTime(iso) {
-  if (!iso) return '—';
-  return iso.slice(0, 16).replace('T', ' ') + ' UTC';
+  return formatWib(iso);
 }
 
 function back(res, key, message) {

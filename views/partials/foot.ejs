@@ -45,13 +45,13 @@
         <div class="field-group">
           <label class="field-label" for="gen-auth-mode">Mode Autentikasi</label>
           <select id="gen-auth-mode" class="input-control" data-app-secret="<%= typeof loaderAppSecret !== 'undefined' ? loaderAppSecret : '' %>" data-gen-input>
+            <option value="stage" selected>Loader Bertahap (Publik → Private) — disarankan</option>
             <% if (typeof loaderAppSecret !== 'undefined' && loaderAppSecret) { %>
-              <option value="secret" selected>Tanpa Token (Whitelist UID + Bot)</option>
-              <option value="token">Pakai Buyer Token (X-Buyer-Token)</option>
-            <% } else { %>
-              <option value="token" selected>Pakai Buyer Token (X-Buyer-Token)</option>
+              <option value="secret">Loader Lama · Secret Global</option>
             <% } %>
+            <option value="token">Loader Lama · Buyer Token</option>
           </select>
+          <span class="field-hint" id="gen-auth-hint">Satu file untuk semua buyer. Tidak berisi secret; server membuat loader private sekali pakai per UID.</span>
         </div>
         <div class="field-group" id="gen-token-group">
           <label class="field-label" for="gen-token-select">Buyer Token (X-Buyer-Token)</label>

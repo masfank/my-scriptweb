@@ -1,5 +1,7 @@
 'use strict';
 
+const { formatWib, wibDate } = require('../utils/time');
+
 /**
  * controllers/tokenController.js — token per buyer.
  *
@@ -21,7 +23,7 @@ const UID_RE = /^\d{1,19}$/;
 
 function displayTime(iso) {
   if (!iso) return '—';
-  return iso.slice(0, 16).replace('T', ' ') + ' UTC';
+  return formatWib(iso);
 }
 
 function mask(token) {
@@ -301,7 +303,7 @@ exports.remove = asyncHandler(async (req, res) => {
 
 exports.exportData = asyncHandler(async (req, res) => {
   const data = await store.read();
-  const dateTag = new Date().toISOString().slice(0, 10);
+  const dateTag = wibDate();
   res.setHeader('Content-Disposition', `attachment; filename="tokens-export-${dateTag}.json"`);
   return res.json({
     type: 'script-web-tokens',

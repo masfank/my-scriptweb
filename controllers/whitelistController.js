@@ -1,5 +1,10 @@
 'use strict';
 
+const { formatWib, wibDate, timeAgo } = require('../utils/time');
+const buyerQuota = require('../utils/buyerQuota');
+const errorCatalog = require('../utils/errorCatalog');
+const stageSession = require('../utils/stageSession');
+
 const store = require('../db/store');
 const asyncHandler = require('../middleware/asyncHandler');
 
@@ -15,7 +20,7 @@ function stats(data) {
 
 function displayTime(iso) {
   if (!iso) return '—';
-  return iso.slice(0, 16).replace('T', ' ') + ' UTC';
+  return formatWib(iso);
 }
 
 function buildQuery(q, status) {
@@ -32,13 +37,20 @@ exports.dashboard = asyncHandler(async (req, res) => {
   const status = ['semua', 'active', 'banned'].includes(statusRaw) ? statusRaw : 'semua';
 
   const qLower = q.toLowerCase();
+  const fileList = await store.listScripts();
+  const fileSet = new Set(fileList.map((f) => f.name));
+  const rules = buyerQuota.getRoleRules(data);
   let entries = Object.entries(data.whitelist).map(([uid, e]) => ({
     uid,
     status: e.status,
     scripts: e.scripts,
+    missing: e.scripts.filter((s) => !fileSet.has(s)),
+    roles: buyerQuota.entryRoleIds(e, rules).map((id) => (rules.find((r) => r.role_id === id) || { label: id }).label),
+    char_name: e.char_name || '',
     discord_id: e.discord_id || '',
     note: e.note || '',
     last_check_display: displayTime(e.last_check),
+    last_check_ago: e.last_check ? timeAgo(e.last_check) : 'belum pernah',
     check_count: e.check_count || 0,
     created_at: e.created_at || '',
   }));
@@ -49,6 +61,8 @@ exports.dashboard = asyncHandler(async (req, res) => {
         e.uid.includes(qLower) ||
         e.discord_id.includes(qLower) ||
         e.note.toLowerCase().includes(qLower) ||
+        e.char_name.toLowerCase().includes(qLower) ||
+        e.roles.some((r) => r.toLowerCase().includes(qLower)) ||
         e.scripts.some((name) => name.toLowerCase().includes(qLower))
     );
   }
@@ -64,10 +78,66 @@ exports.dashboard = asyncHandler(async (req, res) => {
   const start = (page - 1) * PAGE_SIZE;
   const rows = entries.slice(start, start + PAGE_SIZE);
 
-  const files = await store.listScripts();
-  const names = Array.from(
-    new Set([...Object.keys(data.scripts), ...files.map((f) => f.name)])
-  ).sort((a, b) => a.localeCompare(b));
+  /* hanya script yang file-nya ada yang bisa dipilih di form Tambah UID */
+  const names = fileList.map((f) => f.name).sort((a, b) => a.localeCompare(b));
+
+  /* Perlu perhatian: hal yang harus dikerjakan admin, terurut dari paling penting */
+  const attention = [];
+  const missingRows = entries.filter((e) => e.missing.length);
+  if (missingRows.length) {
+    attention.push({
+      level: 'danger',
+      title: `${missingRows.length} UID memegang script yang file-nya tidak ada`,
+      detail: missingRows.slice(0, 4).map((e) => `${e.uid} (${e.missing.join(', ')})`).join(' · '),
+      href: `/admin/loader-private?uid=${missingRows[0].uid}`,
+      cta: 'Diagnosa',
+    });
+  }
+  const logs = await store.readLogs(500);
+  const dayAgo = Date.now() - 86400000;
+  const failByUid = {};
+  for (const l of logs) {
+    if (new Date(l.at).getTime() < dayAgo) break;
+    const issue = errorCatalog.classifyLog(l);
+    if (!issue || !l.uid) continue;
+    const f = (failByUid[l.uid] = failByUid[l.uid] || { uid: l.uid, count: 0, issue });
+    f.count += 1;
+  }
+  const failing = Object.values(failByUid).sort((a, b) => b.count - a.count);
+  if (failing.length) {
+    const top = failing[0];
+    attention.push({
+      level: 'warn',
+      title: `${failing.length} UID gagal menjalankan loader dalam 24 jam`,
+      detail: failing.slice(0, 4).map((f) => `${f.uid}: ${f.issue.title} (${f.count}×)`).join(' · '),
+      href: `/admin/loader-private?uid=${top.uid}`,
+      cta: 'Lihat',
+    });
+  }
+  const activeEmergency = stageSession.listEmergency(data).filter((e) => !e.expired);
+  if (activeEmergency.length) {
+    attention.push({
+      level: 'info',
+      title: `${activeEmergency.length} Loader Darurat aktif`,
+      detail: activeEmergency.map((e) => `${e.uid} s/d ${formatWib(e.expires)}`).join(' · '),
+      href: '/admin/loader-private#emergency',
+      cta: 'Kelola',
+    });
+  }
+  if (data.settings.stage_disabled === true) {
+    attention.push({ level: 'danger', title: 'Loader bertahap dimatikan', detail: 'Semua Loader Publik ditolak.', href: '/admin/secret', cta: 'Aktifkan' });
+  } else if (data.settings.stage_only !== true && (req.admin && req.admin.role !== 'leader')) {
+    const legacy = logs.filter((l) => new Date(l.at).getTime() >= dayAgo && l.result === 'ok' && (l.via === 'secret' || l.via === 'token')).length;
+    if (legacy) {
+      attention.push({
+        level: 'info',
+        title: `${legacy} run memakai loader lama dalam 24 jam`,
+        detail: 'Bagikan Loader Publik, lalu nyalakan "Wajib bertahap" setelah semua buyer pindah.',
+        href: '/admin/secret',
+        cta: 'Keamanan Loader',
+      });
+    }
+  }
 
   const query = buildQuery(q, status);
   const pageUrl = (n) => {
@@ -86,6 +156,7 @@ exports.dashboard = asyncHandler(async (req, res) => {
     admin: req.admin,
     rows,
     stats: stats(data),
+    attention,
     filters: { q, status },
     page,
     pages,
@@ -200,9 +271,20 @@ exports.editForm = asyncHandler(async (req, res) => {
   }
 
   const files = await store.listScripts();
-  const names = Array.from(
-    new Set([...Object.keys(data.scripts), ...files.map((f) => f.name)])
-  ).sort((a, b) => a.localeCompare(b));
+  const fileSet = new Set(files.map((f) => f.name));
+  const { inferScriptClient } = require('../utils/scriptClient');
+  /* script yang file-nya ada + script yang masih dipegang UID (supaya bisa di-uncheck) */
+  const names = Array.from(new Set([...files.map((f) => f.name), ...entry.scripts])).sort((a, b) => a.localeCompare(b));
+  const scriptGroups = [
+    { key: 'cgt', label: 'CGT', items: [] },
+    { key: 'bothax', label: 'Bothax', items: [] },
+  ];
+  for (const name of names) {
+    const g = scriptGroups.find((x) => x.key === inferScriptClient(name, data.scripts[name]));
+    g.items.push({ name, missing: !fileSet.has(name) });
+  }
+  const rules = buyerQuota.getRoleRules(data);
+  const roles = buyerQuota.entryRoleIds(entry, rules).map((id) => (rules.find((r) => r.role_id === id) || { label: id }).label);
 
   res.render('whitelist_form', {
     title: `Edit UID ${uid}`,
@@ -215,6 +297,11 @@ exports.editForm = asyncHandler(async (req, res) => {
     created_display: displayTime(entry.created_at),
     last_check_display: displayTime(entry.last_check),
     check_count: entry.check_count || 0,
+    last_check_ago: entry.last_check ? timeAgo(entry.last_check) : 'belum pernah',
+    char_name: entry.char_name || '',
+    roles,
+    scriptGroups: scriptGroups.filter((g) => g.items.length),
+    missingCount: names.filter((n) => !fileSet.has(n) && entry.scripts.includes(n)).length,
     scripts: names,
     discordWebhook: data.settings.discord_webhook || '',
     msg: typeof req.query.ok === 'string' ? req.query.ok : null,
@@ -306,7 +393,7 @@ exports.remove = asyncHandler(async (req, res) => {
 
 exports.exportData = asyncHandler(async (req, res) => {
   const data = await store.read();
-  const dateTag = new Date().toISOString().slice(0, 10);
+  const dateTag = wibDate();
   const payload = {
     type: 'script-web-whitelist',
     version: 1,

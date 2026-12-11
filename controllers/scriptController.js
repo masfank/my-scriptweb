@@ -1,5 +1,7 @@
 'use strict';
 
+const { formatWib, wibDate } = require('../utils/time');
+
 const store = require('../db/store');
 const asyncHandler = require('../middleware/asyncHandler');
 const { normalizeClient, inferScriptClient, CLIENT_LABELS } = require('../utils/scriptClient');
@@ -7,8 +9,7 @@ const { normalizeClient, inferScriptClient, CLIENT_LABELS } = require('../utils/
 const MAX_SOURCE = 2_000_000;
 
 function displayTime(iso) {
-  if (!iso) return '—';
-  return iso.slice(0, 16).replace('T', ' ') + ' UTC';
+  return formatWib(iso);
 }
 
 function back(res, path, key, message) {
@@ -35,6 +36,7 @@ exports.list = asyncHandler(async (req, res) => {
       size_kb: (file.size / 1024).toFixed(1),
       updated_at_display: displayTime(meta && meta.updated_at),
       used_by: usedBy[file.name] || 0,
+      partner: meta && meta.partner ? meta.partner : '',
     };
   });
 
@@ -151,6 +153,8 @@ exports.update = asyncHandler(async (req, res) => {
   await store.writeScript(newName, source);
   await store.update((db) => {
     const now = new Date().toISOString();
+    /* penanda mitra ikut terbawa saat edit/rename (lihat utils/partners.js) */
+    const partnerId = db.scripts[oldName] && db.scripts[oldName].partner;
     if (isRename) {
       delete db.scripts[oldName];
 
@@ -183,7 +187,11 @@ exports.update = asyncHandler(async (req, res) => {
         }
       }
     }
-    db.scripts[newName] = { client, version, updated_at: now };
+    db.scripts[newName] = { client, version, updated_at: now, ...(partnerId ? { partner: partnerId } : {}) };
+    if (isRename && partnerId && db.settings.partners && db.settings.partners[partnerId]) {
+      const p = db.settings.partners[partnerId];
+      p.scripts = (p.scripts || []).map((s) => (s.name === oldName ? { ...s, name: newName } : s));
+    }
   });
 
   if (isRename) {
@@ -229,7 +237,7 @@ exports.exportData = asyncHandler(async (req, res) => {
     });
   }
 
-  const dateTag = new Date().toISOString().slice(0, 10);
+  const dateTag = wibDate();
   res.setHeader('Content-Disposition', `attachment; filename="scripts-export-${dateTag}.json"`);
   return res.json({
     type: 'script-web-scripts',

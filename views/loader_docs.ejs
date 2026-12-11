@@ -1,0 +1,20 @@
+<%- include('partials/head', { title: title }) %>
+<div class="app-shell">
+  <%- include('partials/nav', { admin: admin, active: 'loader-private' }) %>
+
+  <main class="main-content">
+    <header class="page-bar">
+      <div class="page-bar-title">
+        <h1>Panduan Error Loader</h1>
+        <p class="page-bar-sub">Setiap kode error: penyebab, langkah buyer, perbaikan admin, dan alternatif sementara.</p>
+      </div>
+      <div class="page-bar-actions">
+        <a class="btn" href="/admin/loader-private">← Loader Private</a>
+        <a class="btn" href="/help" target="_blank" rel="noopener">Versi buyer ↗</a>
+      </div>
+    </header>
+
+    <%- include('partials/error_docs', { catalog: catalog, stageLabel: stageLabel, whoLabel: whoLabel, isAdmin: true }) %>
+  </main>
+</div>
+<%- include('partials/foot') %>

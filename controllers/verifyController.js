@@ -21,6 +21,8 @@ const webConfig = require('../utils/webConfig');
 const { legacyPlaintextEnabled } = require('../utils/legacyFlag');
 const { detectRequestClient, inferScriptClient } = require('../utils/scriptClient');
 const { prependLicenseNotice } = require('../utils/licenseNotice');
+const stageSession = require('../utils/stageSession');
+const partners = require('../utils/partners');
 
 const UID_RE = /^\d{1,19}$/;
 
@@ -94,13 +96,27 @@ function uidAllowed(entry, uid) {
 }
 
 async function authenticateAndCheckUid(req, data, { scriptForLog }) {
-  const rawToken = req.get('x-buyer-token');
-  const token = rawToken ? store.findToken(data, rawToken) : null;
-  const via = token ? 'token' : 'secret';
   const webhookUrl = data.settings.discord_webhook || process.env.DISCORD_WEBHOOK_URL || '';
   const secret = data.settings.app_secret || process.env.APP_SECRET || '';
+
+  /* Loader bertahap: Loader Private membawa tiket sekali pakai dari /api/stage.
+   * Kunci payload = kunci tiket, UID wajib sama dengan UID saat tiket dibuat. */
+  const ticketId = req.get('x-stage-ticket') || '';
+  const ticket = ticketId ? stageSession.getTicket(ticketId) : null;
+  if (ticketId && !ticket) {
+    return { ok: false, result: 'stage_expired', via: 'stage', token: null, webhookUrl, charName: '', uid: '', script: scriptForLog, discordId: '' };
+  }
+
+  const rawToken = ticket ? '' : req.get('x-buyer-token');
+  const token = rawToken ? store.findToken(data, rawToken) : null;
+  const via = ticket ? 'stage' : token ? 'token' : 'secret';
   /* Token hanya disimpan sebagai SHA-256, jadi kunci payload = token mentah dari header. */
-  const secretKey = token ? rawToken : secret;
+  const secretKey = ticket ? ticket.key : token ? rawToken : secret;
+
+  /* Mode "wajib bertahap": loader lama berbasis secret global ditolak, token tetap boleh. */
+  if (!ticket && !token && stageSession.stageOnly(data)) {
+    return { ok: false, result: 'stage_required', via, token: null, webhookUrl, charName: '', uid: '', script: scriptForLog, discordId: '' };
+  }
 
   // Cek apakah request menggunakan encrypted dynamic payload (?d=...&t=...&n=...)
   const hex = typeof req.query.d === 'string' ? req.query.d.trim() : (typeof req.query.p === 'string' ? req.query.p.trim() : '');
@@ -130,7 +146,7 @@ async function authenticateAndCheckUid(req, data, { scriptForLog }) {
       };
     }
 
-    const unpacked = cryptoPayload.verifyAndUnpackPayload({ hex, timeVal, nonceVal, secretKey });
+    const unpacked = cryptoPayload.verifyAndUnpackPayload({ hex, timeVal, nonceVal, secretKey, maxSkewSec: cryptoPayload.maxSkewFrom(data.settings) });
     if (!unpacked.ok) {
       return {
         ok: false,
@@ -196,7 +212,7 @@ async function authenticateAndCheckUid(req, data, { scriptForLog }) {
     }
   }
 
-  if (!token) {
+  if (!token && !ticket) {
     const provided = req.get('x-app-secret');
     const secretOk = Boolean(secret) && (isEncrypted ? (!provided || safeEqual(provided, secret)) : safeEqual(provided, secret));
     if (!secretOk) {
@@ -214,6 +230,10 @@ async function authenticateAndCheckUid(req, data, { scriptForLog }) {
     }
   }
 
+  if (ticket && uid !== ticket.uid) {
+    return { ok: false, result: 'stage_uid_mismatch', via, token, webhookUrl, charName, uid, script, discordId: '' };
+  }
+
   if (!UID_RE.test(uid)) {
     return {
       ok: false,
@@ -228,10 +248,15 @@ async function authenticateAndCheckUid(req, data, { scriptForLog }) {
     };
   }
 
+  /* Mitra hanya lewat loader bertahap (tiket). Loader lama tetap memakai whitelist saja. */
+  const access = ticket ? partners.resolveAccess(data, uid) : null;
   const entry = data.whitelist[uid];
   const discordId = (entry && entry.discord_id) || '';
-  if (!entry) {
+  if (!entry && !(access && access.partners.length)) {
     return { ok: false, result: 'not_found', via, token, webhookUrl, charName, uid, script, discordId };
+  }
+  if (!entry) {
+    return { ok: true, entry: null, scripts: access.scripts, partners: access.partners, token, ticket, via, webhookUrl, charName, uid, script, discordId, isEncrypted, legacyPlaintext, secretKey, timeVal, nonceVal };
   }
   if (entry.status !== 'active') {
     return { ok: false, result: 'banned', via, token, webhookUrl, charName, uid, script, discordId };
@@ -246,7 +271,9 @@ async function authenticateAndCheckUid(req, data, { scriptForLog }) {
     return { ok: false, result: 'uid_not_allowed', via, token, webhookUrl, charName, uid, script, discordId };
   }
 
-  return { ok: true, entry, token, via, webhookUrl, charName, uid, script, discordId, isEncrypted, legacyPlaintext, secretKey, timeVal, nonceVal };
+  const scripts = access ? access.scripts : Array.isArray(entry.scripts) ? entry.scripts : [];
+  const partnerList = access ? access.partners : [];
+  return { ok: true, entry, scripts, partners: partnerList, token, ticket, via, webhookUrl, charName, uid, script, discordId, isEncrypted, legacyPlaintext, secretKey, timeVal, nonceVal };
 }
 
 exports.listScripts = asyncHandler(async (req, res) => {
@@ -261,7 +288,12 @@ exports.listScripts = asyncHandler(async (req, res) => {
     return res.send(`ERROR:${auth.result}`);
   }
 
-  const rawList = Array.isArray(auth.entry.scripts) ? auth.entry.scripts.filter((s) => store.isSafeName(s)) : [];
+  if (auth.ticket && !stageSession.consumeTicket(auth.ticket.id, 'list')) {
+    await emitFailure(req, { ...auth, script: '_list', result: 'stage_expired' });
+    return res.send('ERROR:stage_expired');
+  }
+
+  const rawList = auth.scripts.filter((s) => store.isSafeName(s));
   const reqClient = detectRequestClient(req);
   const list = reqClient
     ? rawList.filter((s) => inferScriptClient(s, data.scripts[s]) === reqClient)
@@ -308,9 +340,15 @@ exports.verify = asyncHandler(async (req, res) => {
     return res.send('ERROR:bad_request');
   }
 
-  if (!entry.scripts.includes(script)) {
+  if (!auth.scripts.includes(script)) {
     await emitFailure(req, { uid, charName, script, result: 'script_mismatch', via, token, webhookUrl, discordId });
     return res.send('ERROR:script_mismatch');
+  }
+
+  /* tiket hanya boleh mengambil satu source; dipakai ulang = ditolak */
+  if (auth.ticket && !stageSession.consumeTicket(auth.ticket.id, 'verify', script)) {
+    await emitFailure(req, { uid, charName, script, result: 'stage_expired', via, token, webhookUrl, discordId });
+    return res.send('ERROR:stage_expired');
   }
 
   let source = await store.readScript(script);
@@ -334,6 +372,9 @@ exports.verify = asyncHandler(async (req, res) => {
   source = prependLicenseNotice(source, { script, client: scriptClient, uid });
 
   /* statistik + lock UID + log aktivitas ditulis bersamaan; pada verdict direvalidasi ulang */
+  /* script ini datang dari mitra (bukan dari whitelist panel ini)? */
+  const ownScripts = entry && Array.isArray(entry.scripts) ? entry.scripts : [];
+  const viaPartner = ownScripts.includes(script) ? null : partners.partnerOfScript(auth.partners || [], script);
   let verdict = 'ok';
   let liveDiscordId = discordId;
   const ip = clientIp(req);
@@ -341,7 +382,11 @@ exports.verify = asyncHandler(async (req, res) => {
   await store.update((db) => {
     const current = db.whitelist[uid];
     if (current && current.discord_id) liveDiscordId = current.discord_id;
-    if (!current) {
+    if (viaPartner) {
+      /* revalidasi: UID masih ada di daftar mitra & tidak dibanned di panel ini */
+      if (current && current.status !== 'active') verdict = 'banned';
+      else if (!partners.partnerAccess(db, uid).some((p) => p.scripts.includes(script))) verdict = 'not_found';
+    } else if (!current) {
       verdict = 'not_found';
     } else if (current.status !== 'active') {
       verdict = 'banned';
@@ -389,7 +434,7 @@ exports.verify = asyncHandler(async (req, res) => {
       token_id: token ? token.id : '',
       token_label: token ? token.label : '',
       ip,
-      detail: legacyPlaintext ? 'legacy_plaintext' : '',
+      detail: legacyPlaintext ? 'legacy_plaintext' : viaPartner ? `mitra: ${viaPartner.id}` : '',
     });
   } catch (err) {
     console.warn('[verify] gagal simpan log:', err.message);
@@ -413,6 +458,9 @@ exports.verify = asyncHandler(async (req, res) => {
   }
 
   logResult(uid, script, 'ok', via);
+  if (isEncrypted && auth.ticket) {
+    return res.send(`EB6:${cryptoPayload.encryptPayloadB64(source, secretKey, timeVal, nonceVal)}`);
+  }
   if (isEncrypted) {
     const encSource = cryptoPayload.encryptPayload(source, secretKey, timeVal, nonceVal);
     return res.send(`ENC:${encSource}`);

@@ -8,7 +8,7 @@
         <span class="brand-tag">Admin</span>
       </div>
       <h1>Masuk ke Panel</h1>
-      <p>Gunakan akun administrator untuk mengelola lisensi.</p>
+      <p>Khusus admin &amp; leader. Kelola whitelist UID, loader, dan bot Discord.</p>
     </div>
 
     <%- include('partials/banner', { msg: null, err: err }) %>
@@ -28,6 +28,7 @@
 
       <button class="btn btn-primary btn-block" type="submit">Masuk</button>
     </form>
+    <p class="auth-foot">Buyer? <a href="/buyer">Atur settingan script</a> · <a href="/help">Bantuan loader</a></p>
   </div>
 </main>
 <script src="/js/admin.js?v=<%= adminJsVersion %>" defer></script>

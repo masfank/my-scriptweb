@@ -14,6 +14,7 @@
 const fs = require('fs/promises');
 const path = require('path');
 const { MAX_CONFIG_LEN } = require('../utils/webConfig');
+const { wibDate } = require('../utils/time');
 
 const dataDir = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
@@ -249,6 +250,22 @@ function validateShape(data) {
     }
   }
 
+  if (data.settings.clock_skew_sec !== undefined && (!Number.isInteger(data.settings.clock_skew_sec) || data.settings.clock_skew_sec < 0)) {
+    fail('settings.clock_skew_sec harus integer >= 0');
+  }
+
+  /* Mitra (utils/partners.js): settings.partners[id] = { name, uid_url, scripts[], uids{} ... } */
+  if (data.settings.partners !== undefined) {
+    if (!isPlainObject(data.settings.partners)) fail('settings.partners harus object');
+    for (const [id, p] of Object.entries(data.settings.partners)) {
+      if (!/^[a-z0-9][a-z0-9-]{1,23}$/.test(id)) fail(`settings.partners key "${id}" tidak valid`);
+      if (!isPlainObject(p)) fail(`settings.partners["${id}"] bukan object`);
+      if (p.uids === undefined) p.uids = {};
+      if (!isPlainObject(p.uids)) fail(`settings.partners["${id}"].uids harus object`);
+      if (!Array.isArray(p.scripts)) p.scripts = [];
+    }
+  }
+
   /* logs dipisah ke data/logs/YYYY-MM-DD.json agar db.json tetap ramping */
   if (data.logs !== undefined) delete data.logs;
 
@@ -477,9 +494,7 @@ async function listLogFilesDesc() {
 function recordLog(entry) {
   const run = logChain.then(async () => {
     const item = normalizeLogEntry(entry);
-    const day = /^\d{4}-\d{2}-\d{2}/.test(item.at)
-      ? item.at.slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
+    const day = wibDate(item.at) || wibDate();
     const filePath = path.join(paths.logsDir, `${day}.json`);
 
     await fs.mkdir(paths.logsDir, { recursive: true });

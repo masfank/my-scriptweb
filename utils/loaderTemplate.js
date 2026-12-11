@@ -62,7 +62,7 @@ function cfgBlock({ baseUrl, token, secret, script, obfuscated }) {
     lines.push('    secret  = "",');
   }
   lines.push(`    script  = ${lit(script)},`);
-  lines.push('    timeout = 10000,');
+  lines.push('    timeout = 30000,');
   lines.push('    quiet   = false,');
   lines.push('    debug   = false,');
   lines.push('    report  = true,');
@@ -97,7 +97,7 @@ function miniLoader({ baseUrl, token, secret, script, obfuscated }) {
     secret ? `    token   = ${L('')},` : `    token   = ${L(token || PLACEHOLDER)},`,
     secret ? `    secret  = ${L(secret)},` : `    secret  = ${L('')},`,
     `    script  = ${L(script)},`,
-    '    timeout = 10000,',
+    '    timeout = 30000,',
     '    quiet   = false,',
     '}',
   ];

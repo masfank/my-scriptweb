@@ -1,0 +1,22 @@
+<%# Kotak "Cara pakai halaman ini" — isi dari utils/pageGuides.js. Pakai: include('partials/page_guide', { guideKey: 'bot' }) %>
+<% const g = typeof guides !== 'undefined' && guides ? guides[guideKey] : null; %>
+<% if (g) { %>
+  <details class="page-guide" data-guide="<%= guideKey %>" open>
+    <summary>
+      <span class="page-guide-ico" aria-hidden="true">?</span>
+      <span class="page-guide-title">Cara pakai halaman ini</span>
+      <span class="page-guide-what"><%= g.what %></span>
+    </summary>
+    <div class="page-guide-body">
+      <ol class="page-guide-steps">
+        <% g.steps.forEach(function (s) { %><li><%- s %></li><% }) %>
+      </ol>
+      <% if (g.terms && g.terms.length) { %>
+        <dl class="page-guide-terms">
+          <% g.terms.forEach(function (t) { %><dt><%= t[0] %></dt><dd><%= t[1] %></dd><% }) %>
+        </dl>
+      <% } %>
+      <p class="page-guide-foot"><a href="/admin/panduan">Panduan lengkap untuk admin →</a></p>
+    </div>
+  </details>
+<% } %>

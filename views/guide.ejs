@@ -1,0 +1,65 @@
+<%- include('partials/head', { title: title }) %>
+<div class="app-shell">
+  <%- include('partials/nav', { admin: admin, active: 'guide' }) %>
+
+  <main class="main-content">
+    <%- include('partials/banner', { msg: msg, err: err }) %>
+
+    <header class="page-bar">
+      <div class="page-bar-title">
+        <h1>Panduan Admin</h1>
+        <p class="page-bar-sub">Untuk admin baru: cara kerja panel dalam 1 menit, lalu langkah untuk tugas yang paling sering.</p>
+      </div>
+    </header>
+
+    <section class="panel panel-pad">
+      <h2 class="panel-title">Cara kerja singkat</h2>
+      <ol class="flow-steps">
+        <li><span class="flow-num">1</span><div><strong>Buyer beli</strong><p>Admin memberi role Discord.</p></div></li>
+        <li><span class="flow-num">2</span><div><strong>Buyer daftar UID</strong><p><code>!add &lt;uid&gt; &lt;role&gt;</code> di Discord → UID masuk Whitelist.</p></div></li>
+        <li><span class="flow-num">3</span><div><strong>Buyer jalankan Loader Publik</strong><p>Server cek UID → kirim Loader Private → script.</p></div></li>
+        <li><span class="flow-num">4</span><div><strong>Kalau gagal</strong><p>Game menampilkan alasan + kode. Admin: Loader Private → Diagnosa.</p></div></li>
+      </ol>
+    </section>
+
+    <section class="panel panel-pad">
+      <h2 class="panel-title">Saya mau…</h2>
+      <div class="task-list">
+        <% tasks.forEach(function (t, i) { %>
+          <details class="task" <%= i === 0 ? 'open' : '' %>>
+            <summary><%= t.q %></summary>
+            <ol><% t.a.forEach(function (s) { %><li><%- s %></li><% }) %></ol>
+          </details>
+        <% }) %>
+      </div>
+    </section>
+
+    <section class="panel panel-pad">
+      <h2 class="panel-title">Menu di samping</h2>
+      <div class="guide-grid">
+        <% pages.forEach(function (p) { %>
+          <a class="guide-card" href="<%= p.href %>">
+            <strong><%= p.title %></strong>
+            <span><%= p.what %></span>
+          </a>
+        <% }) %>
+      </div>
+    </section>
+
+    <section class="panel panel-pad">
+      <h2 class="panel-title">Command Discord yang sering dipakai</h2>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>Command</th><th>Untuk</th><th>Gunanya</th></tr></thead>
+          <tbody>
+            <% commands.forEach(function (c) { %>
+              <tr><td><code><%= c[0] %></code></td><td><%= c[1] %></td><td><%= c[2] %></td></tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted text-xs">Daftar lengkap: ketik <code>!help</code> di Discord.</p>
+    </section>
+  </main>
+</div>
+<%- include('partials/foot') %>

@@ -3,6 +3,10 @@
 const { Client, GatewayIntentBits, PermissionsBitField, EmbedBuilder } = require('discord.js');
 const store = require('../db/store');
 const buyerQuota = require('../utils/buyerQuota');
+const { formatWib, timeAgo } = require('../utils/time');
+const adminCommands = require('./adminCommands');
+const errorHelp = require('./errorHelp');
+const roleSync = require('./roleSync');
 
 let activeClient = null;
 
@@ -24,8 +28,11 @@ const COLORS = {
 };
 
 function makeEmbed(color, title, description) {
-  const e = new EmbedBuilder().setColor(color).setTitle(title);
-  if (description) e.setDescription(description);
+  const e = new EmbedBuilder()
+    .setColor(color)
+    .setTitle(title)
+    .setFooter({ text: formatWib(new Date()) });
+  if (description) e.setDescription(String(description).slice(0, 4000));
   return e;
 }
 
@@ -59,14 +66,6 @@ async function resolveMember(guild, token) {
   const idMatch = raw.match(/^<@!?(\d{15,22})>$/) || raw.match(/^(\d{15,22})$/);
   if (!idMatch) return null;
   return guild.members.fetch(idMatch[1]).catch(() => null);
-}
-
-async function syncRoleScriptsToMemberUids(discordId, roleId, roleScripts) {
-  const rule = (roleScripts || []).find((r) => r.role_id === roleId);
-  const scripts = rule && Array.isArray(rule.scripts) ? rule.scripts : [];
-  if (scripts.length === 0) return [];
-  const granted = await buyerQuota.grantRoleScriptsToUids({ discordId, roleId });
-  return granted > 0 ? scripts : [];
 }
 
 function hasAnyRole(member, roleIds) {
@@ -122,7 +121,10 @@ function getGuildRoles() {
   return roles;
 }
 
-function startDiscordBot() {
+/* Discord menolak login dengan kode ini kalau intent privileged belum diaktifkan. */
+const DISALLOWED_INTENTS = 4014;
+
+function startDiscordBot({ membersIntent = true } = {}) {
   const token = (process.env.DISCORD_BOT_TOKEN || '').trim();
   if (!token) {
     console.log('[bot] DISCORD_BOT_TOKEN tidak diset — bot Discord dilewati.');
@@ -134,8 +136,11 @@ function startDiscordBot() {
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent,
+      /* Server Members Intent: sinkron role otomatis (bot/roleSync.js) */
+      ...(membersIntent ? [GatewayIntentBits.GuildMembers] : []),
     ],
   });
+  roleSync.attach(client, { membersIntent });
 
   client.once('ready', () => {
     console.log(`[bot] Discord bot aktif sebagai ${client.user.tag}`);
@@ -165,29 +170,40 @@ function startDiscordBot() {
       const hasBuyerAccess = matchedRules.length > 0 || hasGeneralBuyer || openForAll;
 
       if (cmd === 'help' || cmd === 'cmds') {
-        if (!isAdmin) {
-          return replyEmbed(message, COLORS.err, 'Akses Ditolak', 'Command ini khusus Admin.');
-        }
         const fields = [
           {
             name: 'Buyer',
             value: [
-              `\`${prefix}add <uid> [role]\` — Daftarkan UID Growtopia sesuai role`,
-              `\`${prefix}myuid\` — Lihat daftar UID dan sisa kuota`,
-            ].join('\n'),
-          },
-          {
-            name: 'Admin',
-            value: [
-              `\`${prefix}addrole <@role|nama> <@buyer>\` — Beri role buyer & sinkronkan script`,
-              `\`${prefix}delrole <@role|nama> <@buyer>\` — Cabut role buyer`,
-              `\`${prefix}setmax <@buyer> <role> <jumlah>\` — Atur batas UID buyer per role`,
-              `\`${prefix}del <uid>\` / \`${prefix}remove <uid>\` — Hapus UID dari whitelist`,
-              `\`${prefix}myuid [@buyer]\` — Cek daftar UID milik buyer tertentu`,
+              `\`${prefix}add <uid> [role]\` — Daftarkan UID untuk satu role`,
+              `\`${prefix}myuid\` — Daftar UID, role tiap UID, dan sisa kuota`,
+              `\`${prefix}unreg <uid>\` — Lepas UID milikmu (slot kuota kembali)`,
+              `\`${prefix}error\` — Daftar jenis error loader`,
+              `\`${prefix}error <kode/kata>\` — Penyebab & solusi, mis. \`${prefix}error timeout\``,
             ].join('\n'),
           },
         ];
+        if (isAdmin) fields.push(...adminCommands.helpFields(prefix));
         return replyEmbed(message, COLORS.info, 'Daftar Command', null, fields);
+      }
+
+      /* !error [kode|kata] — panduan error untuk buyer & admin (sumber: utils/errorCatalog.js) */
+      if (cmd === 'error' || cmd === 'errors' || cmd === 'err') {
+        const view = errorHelp.render(args.join(' '), { prefix, isAdmin, baseUrl: errorHelp.baseUrl() });
+        return replyEmbed(message, COLORS[view.color] || COLORS.info, view.title, view.description, view.fields);
+      }
+
+      if (cmd === 'unreg') {
+        const uid = (args[0] || '').trim();
+        if (!buyerQuota.UID_RE.test(uid)) {
+          return replyEmbed(message, COLORS.warn, 'Format Salah', `Gunakan: \`${prefix}unreg 123456\``);
+        }
+        const { body } = await buyerQuota.removeBuyerUid({ uid, discordId: message.author.id, force: false });
+        if (!body.ok) return replyEmbed(message, COLORS.err, 'Gagal', body.message || body.error);
+        return replyEmbed(message, COLORS.ok, 'UID Dilepas', `UID \`${uid}\` dihapus. Slot kuota role-nya bisa dipakai UID lain.`);
+      }
+
+      if (isAdmin && adminCommands.has(cmd)) {
+        return adminCommands.run(cmd, { message, args, prefix, roleScripts, defaultScripts, replyEmbed, COLORS, resolveRole, resolveMember, syncAll: syncAllRoles });
       }
 
       if (cmd === 'add') {
@@ -226,12 +242,17 @@ function startDiscordBot() {
           selectedRules = [rule];
           requestedScripts = Array.isArray(rule.scripts) ? [...rule.scripts] : [];
         } else if (matchedRules.length > 1) {
-          const choices = matchedRules.map((r) => r.label || r.role_id).join(', ');
+          const info = await buyerQuota.getBuyerInfo(message.author.id, matchedRules.map((r) => r.role_id));
+          const lines = matchedRules.map((r) => {
+            const q = (info.body.quotas || []).find((x) => x.role_id === r.role_id);
+            const used = q ? `${q.used}/${q.max}` : '-';
+            return `• \`${prefix}add ${uid} ${r.label || r.role_id}\` — kuota ${used}`;
+          });
           return replyEmbed(
             message,
             COLORS.warn,
-            'Pilih Role',
-            `Kamu punya beberapa role buyer (${choices}). Gunakan \`${prefix}add ${uid} <role>\` supaya kuota per role sesuai.`
+            'Pilih Role untuk UID Ini',
+            `Kamu punya ${matchedRules.length} role buyer. Setiap role memakai UID sendiri, jadi sebutkan role-nya:\n${lines.join('\n')}\n\nMau 1 UID untuk semua role? Jalankan command di atas untuk tiap role dengan UID yang sama.`
           );
         } else if (matchedRules.length === 1) {
           selectedRules = matchedRules;
@@ -333,17 +354,21 @@ function startDiscordBot() {
           targetLabel = targetMember.user.username;
         }
 
+        /* ambil role terbaru dari Discord (cache bisa ketinggalan setelah role baru diberikan) */
+        const freshMember = await message.guild.members.fetch({ user: targetId, force: true }).catch(() => targetMember);
         const heldRoleIds = roleScripts
-          .filter((r) => targetMember.roles.cache.has(r.role_id))
+          .filter((r) => freshMember.roles.cache.has(r.role_id))
           .map((r) => r.role_id);
-        const { body } = await buyerQuota.getBuyerInfo(targetId, heldRoleIds);
+        const { body } = await buyerQuota.getBuyerInfo(targetId, heldRoleIds, { includeBound: true });
         if (!body.ok) {
           return replyEmbed(message, COLORS.err, 'Gagal', 'Data UID gagal diambil dari server.');
         }
         const quotaLines = (body.quotas || [])
           .map((q) => {
             const ids = Array.isArray(q.uids) && q.uids.length > 0 ? ` — \`${q.uids.join(', ')}\`` : '';
-            return `• ${q.label}: **${q.used}/${q.max}**${ids}`;
+            const tag = q.partner ? ` _(mitra ${q.partner})_` : '';
+            const lost = q.role_id && !heldRoleIds.includes(q.role_id) ? ' ⚠️ role Discord sudah tidak dimiliki' : '';
+            return `• ${q.label}${tag}: **${q.used}/${q.max}**${ids}${lost}`;
           })
           .join('\n');
         const quotaValue = quotaLines || `**${body.used}/${body.max}**`;
@@ -356,8 +381,15 @@ function startDiscordBot() {
           );
         }
         const list = body.uids
-          .map((u) => `• \`${u.uid}\` — ${u.status}${Array.isArray(u.scripts) && u.scripts.length ? ` (\`${u.scripts.join(', ')}\`)` : ''}`)
-          .join('\n');
+          .map((u) => {
+            const roles = (u.roles || []).map((r) => r.label).join(', ') || 'Umum';
+            const status = u.status === 'active' ? '🟢' : '🔴';
+            const seen = u.last_check ? ` · terakhir ${timeAgo(u.last_check)}` : ' · belum pernah dipakai';
+            const scr = (u.scripts || []).length ? `\n   ↳ ${u.scripts.map((s) => (u.partnerScripts || []).includes(s) ? `${s} (mitra)` : s).join(', ')}` : '';
+            return `${status} \`${u.uid}\`${u.char_name ? ` (${u.char_name})` : ''} — **${roles}**${seen}${scr}`;
+          })
+          .join('\n')
+          .slice(0, 1024);
         return replyEmbed(message, COLORS.info, `UID — ${targetLabel}`, null, [
           { name: 'UID', value: list, inline: false },
           { name: 'Kuota per Role', value: quotaValue, inline: false },
@@ -433,25 +465,26 @@ function startDiscordBot() {
 
         if (cmd === 'addrole') {
           await targetMember.roles.add(role, `Diberikan oleh ${message.author.tag} via ${prefix}addrole`);
-          const synced = await syncRoleScriptsToMemberUids(targetMember.id, role.id, roleScripts);
+          const rule = roleScripts.find((r) => r.role_id === role.id);
           const fields = [
             { name: 'Buyer', value: `<@${targetMember.id}>`, inline: true },
             { name: 'Role', value: `<@&${role.id}>`, inline: true },
           ];
-          if (synced.length > 0) {
-            fields.push({ name: 'Script Tersinkron', value: `\`${synced.join(', ')}\``, inline: false });
+          if (rule) {
+            const label = rule.label || role.name;
+            fields.push({
+              name: 'Langkah Buyer',
+              value: `Daftarkan UID untuk role ini: \`${prefix}add <uid> ${label}\`\nUID role lain tidak otomatis ikut.`,
+              inline: false,
+            });
           }
           return replyEmbed(message, COLORS.ok, 'Role Ditambahkan', null, fields);
         }
 
         await targetMember.roles.remove(role, `Dicabut oleh ${message.author.tag} via ${prefix}delrole`);
-        const remainingRoleIds = roleScripts
-          .filter((r) => r.role_id !== role.id && targetMember.roles.cache.has(r.role_id))
-          .map((r) => r.role_id);
         const revoked = await buyerQuota.revokeRoleScriptsFromUids({
           discordId: targetMember.id,
           roleId: role.id,
-          keepRoleIds: remainingRoleIds,
           keepScripts: defaultScripts,
         });
         const fields = [
@@ -546,7 +579,19 @@ function startDiscordBot() {
     }
   });
 
-  client.login(token).catch((err) => {
+  client.login(token).catch(async (err) => {
+    const code = err && (err.code || (err.message && /disallowed intents/i.test(err.message) ? DISALLOWED_INTENTS : 0));
+    if (membersIntent && (code === DISALLOWED_INTENTS || /disallowed intents/i.test(String(err && err.message)))) {
+      console.warn('[bot] Server Members Intent belum aktif di Discord Developer Portal — bot jalan tanpa sinkron role otomatis. Pakai !sync sebagai gantinya.');
+      try {
+        await client.destroy();
+      } catch {
+        /* abaikan */
+      }
+      if (activeClient === client) activeClient = null;
+      startDiscordBot({ membersIntent: false });
+      return;
+    }
     console.error('[bot] Gagal login Discord bot:', err && err.message ? err.message : err);
   });
 
@@ -554,7 +599,13 @@ function startDiscordBot() {
   return client;
 }
 
+/** Sinkron role semua buyer sekarang (tombol panel / !sync tanpa argumen). */
+async function syncAllRoles(opts) {
+  return roleSync.sweep(activeClient, { source: 'manual', force: true, ...opts });
+}
+
 async function stopDiscordBot() {
+  roleSync.detach();
   if (!activeClient) return;
   const c = activeClient;
   activeClient = null;
@@ -565,4 +616,4 @@ async function stopDiscordBot() {
   }
 }
 
-module.exports = { startDiscordBot, stopDiscordBot, getBotStatus, getGuildRoles };
+module.exports = { startDiscordBot, stopDiscordBot, getBotStatus, getGuildRoles, syncAllRoles };

@@ -1,0 +1,78 @@
+<%- include('partials/head', { title: title }) %>
+<%
+  function rich(tokens) {
+    return tokens.map(function (k) {
+      var v = String(k.v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      return k.t === 'code' ? '<code>' + v + '</code>' : k.t === 'bold' ? '<strong>' + v + '</strong>' : v;
+    }).join('');
+  }
+  var KIND_LABEL = { new: 'Baru', changed: 'Diubah', fixed: 'Diperbaiki', security: 'Keamanan', tech: 'Catatan teknis', other: '' };
+%>
+<div class="app-shell">
+  <%- include('partials/nav', { admin: admin, active: 'changelog' }) %>
+
+  <main class="main-content">
+    <header class="page-bar">
+      <div class="page-bar-title">
+        <h1>Perubahan</h1>
+        <p class="page-bar-sub">Apa saja yang berubah di panel, loader, dan bot. Sumber: <code>CHANGELOG.md</code> di repo — juga dibaca AI lewat <code>AGENTS.md</code>.</p>
+      </div>
+      <% if (newCount > 0) { %>
+        <div class="page-bar-actions"><span class="chip chip-ok"><%= newCount %> rilis baru sejak terakhir kamu buka</span></div>
+      <% } %>
+    </header>
+
+    <% if (releases.length === 0) { %>
+      <section class="panel panel-pad"><p class="muted">CHANGELOG.md tidak ditemukan atau kosong.</p></section>
+    <% } %>
+
+    <div class="cl-layout">
+      <nav class="cl-toc" aria-label="Daftar versi">
+        <% releases.forEach(function (r) { %>
+          <a href="#v<%= r.version %>" class="cl-toc-item">
+            <span class="mono">v<%= r.version %></span>
+            <span class="muted"><%= r.dateDisplay %></span>
+            <% if (r.isNew) { %><span class="cl-dot" aria-label="baru"></span><% } %>
+          </a>
+        <% }) %>
+      </nav>
+
+      <div class="cl-list">
+        <% releases.forEach(function (r) { %>
+          <article class="panel panel-pad cl-release <%= r.isNew ? 'is-new' : '' %>" id="v<%= r.version %>">
+            <header class="cl-head">
+              <span class="cl-version mono">v<%= r.version %></span>
+              <h2><%= r.title %></h2>
+              <span class="muted cl-date"><%= r.dateDisplay %></span>
+              <% if (r.isNew) { %><span class="badge badge-active">Baru</span><% } %>
+            </header>
+
+            <% if (r.actions.length) { %>
+              <div class="cl-action">
+                <h3>Perlu tindakan admin</h3>
+                <ul>
+                  <% r.actions.forEach(function (it) { %><li><%- rich(it) %></li><% }) %>
+                </ul>
+              </div>
+            <% } %>
+
+            <% r.sections.forEach(function (s) { %>
+              <% if (s.kind === 'tech') { %>
+                <details class="cl-tech">
+                  <summary>Catatan teknis (<%= s.items.length %>)</summary>
+                  <ul><% s.items.forEach(function (it) { %><li><%- rich(it) %></li><% }) %></ul>
+                </details>
+              <% } else { %>
+                <section class="cl-section">
+                  <h3><span class="cl-kind cl-kind-<%= s.kind %>"><%= KIND_LABEL[s.kind] || s.name %></span></h3>
+                  <ul><% s.items.forEach(function (it) { %><li><%- rich(it) %></li><% }) %></ul>
+                </section>
+              <% } %>
+            <% }) %>
+          </article>
+        <% }) %>
+      </div>
+    </div>
+  </main>
+</div>
+<%- include('partials/foot') %>

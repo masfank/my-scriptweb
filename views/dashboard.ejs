@@ -8,24 +8,28 @@
     <header class="page-bar">
       <div class="page-bar-title">
         <h1>Whitelist UID</h1>
-        <p class="page-bar-sub">Daftar UID Growtopia yang diizinkan mengakses script melalui endpoint verifikasi.</p>
+        <p class="page-bar-sub">UID Growtopia yang boleh menjalankan script. Biasanya diisi otomatis oleh bot Discord.</p>
       </div>
       <div class="page-bar-actions">
-        <% if (!admin || admin.role !== 'leader') { %>
-        <button type="button" class="btn" data-open-modal="modal-webhook">
-          <% if (typeof discordWebhook === 'string' && discordWebhook) { %>
-            <span class="status-dot"></span>
-          <% } %>
-          <span>Webhook Discord</span>
-        </button>
-        <% } %>
-        <a class="btn" href="/admin/logs">Log Aktivitas</a>
-        <a class="btn" href="/admin/tokens">Token Buyer</a>
-        <a class="btn" href="/admin/whitelist/export">Export</a>
-        <button type="button" class="btn" data-open-modal="modal-import-whitelist">Import</button>
+        <details class="menu">
+          <summary class="btn">Lainnya <span aria-hidden="true">▾</span></summary>
+          <div class="menu-list" role="menu">
+            <% if (!admin || admin.role !== 'leader') { %>
+            <button type="button" class="menu-item" data-open-modal="modal-webhook" role="menuitem">
+              Webhook Discord<% if (typeof discordWebhook === 'string' && discordWebhook) { %> <span class="status-dot"></span><% } %>
+            </button>
+            <% } %>
+            <a class="menu-item" href="/admin/whitelist/export" role="menuitem">Export JSON</a>
+            <button type="button" class="menu-item" data-open-modal="modal-import-whitelist" role="menuitem">Import JSON</button>
+            <a class="menu-item" href="/admin/tokens" role="menuitem">Token Buyer (lama)</a>
+          </div>
+        </details>
+        <a class="btn" href="/admin/logs">Log</a>
         <button type="button" class="btn btn-primary" data-open-modal="modal-add-uid">+ Tambah UID</button>
       </div>
     </header>
+
+    <%- include('partials/page_guide', { guideKey: 'dashboard' }) %>
 
     <% if (typeof freshWhitelist !== 'undefined' && freshWhitelist) { %>
       <section class="fresh-token-card" role="region" aria-label="Token dan loader UID baru">
@@ -70,6 +74,22 @@
         <span class="metric-val"><%= scripts.length %></span>
       </div>
     </section>
+
+    <% if (attention.length) { %>
+      <section class="attention" aria-label="Perlu perhatian">
+        <h2 class="attention-title">Perlu perhatian</h2>
+        <% attention.forEach(function (a) { %>
+          <a class="attention-item is-<%= a.level %>" href="<%= a.href %>">
+            <span class="attention-dot" aria-hidden="true"></span>
+            <span class="attention-body">
+              <strong><%= a.title %></strong>
+              <span class="attention-detail"><%= a.detail %></span>
+            </span>
+            <span class="attention-cta"><%= a.cta %> →</span>
+          </a>
+        <% }) %>
+      </section>
+    <% } %>
 
     <% if (scripts.length === 0) { %>
       <div class="banner banner-warn">
@@ -117,10 +137,9 @@
             <tr>
               <th>UID</th>
               <th>Status</th>
-              <th>Scripts</th>
-              <th>Discord ID</th>
-              <th>Catatan</th>
-              <th>Terakhir Cek</th>
+              <th>Role &amp; Script</th>
+              <th>Buyer</th>
+              <th>Terakhir Dipakai</th>
               <th class="num">Hits</th>
               <th class="col-actions">Aksi</th>
             </tr>
@@ -128,7 +147,7 @@
           <tbody>
             <% if (rows.length === 0) { %>
               <tr>
-                <td colspan="8">
+                <td colspan="7">
                   <div class="empty-state">
                     <h3>Belum ada UID terdaftar</h3>
                     <p>Klik "+ Tambah UID" untuk mendaftarkan UID pertama.</p>
@@ -150,44 +169,35 @@
                       </svg>
                     </button>
                   </div>
+                  <% if (row.char_name) { %><div class="sub"><%= row.char_name %></div><% } %>
                 </td>
                 <td>
                   <span class="badge js-status <%= row.status === 'active' ? 'badge-active' : 'badge-banned' %>"><%= row.status %></span>
                 </td>
                 <td>
+                  <% if (row.roles.length) { %>
+                    <div class="role-line"><% row.roles.forEach(function (r) { %><span class="role-tag"><%= r %></span><% }) %></div>
+                  <% } %>
                   <div class="chip-list">
-                    <% row.scripts.forEach(function (name) { %>
-                      <span class="chip"><%= name %></span>
+                    <% row.scripts.forEach(function (name) { const gone = row.missing.includes(name); %>
+                      <span class="chip <%= gone ? 'chip-danger' : '' %>"<% if (gone) { %> title="File <%= name %>.lua tidak ada di server"<% } %>><%= name %><% if (gone) { %> ⚠<% } %></span>
                     <% }) %>
                   </div>
                 </td>
                 <td>
+                  <span class="cell-main"><%= row.note || '—' %></span>
                   <% if (row.discord_id) { %>
-                    <div class="uid-cell">
-                      <code class="mono uid-code"><%= row.discord_id %></code>
-                      <button type="button" class="copy-mini" data-copy="<%= row.discord_id %>" title="Salin Discord ID" aria-label="Salin Discord ID">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                        </svg>
-                      </button>
-                    </div>
-                  <% } else { %>
-                    <span class="muted">—</span>
+                    <button type="button" class="sub mono copy-text" data-copy="<%= row.discord_id %>" title="Salin Discord ID">DC <%= row.discord_id %></button>
                   <% } %>
                 </td>
-                <td>
-                  <% if (row.note) { %>
-                    <span><%= row.note %></span>
-                  <% } else { %>
-                    <span class="muted">—</span>
-                  <% } %>
+                <td title="<%= row.last_check_display %>">
+                  <span class="cell-main"><%= row.last_check_ago %></span>
+                  <% if (row.check_count) { %><span class="sub mono"><%= row.last_check_display %></span><% } %>
                 </td>
-                <td class="mono muted"><%= row.last_check_display %></td>
                 <td class="num mono"><%= row.check_count %></td>
                 <td class="col-actions">
                   <div class="row-actions">
-                    <button type="button" class="btn btn-sm" data-open-loader-script="<%= row.scripts[0] || 'autofind' %>">Loader</button>
+                    <a class="btn btn-sm <%= row.missing.length ? 'btn-warn' : '' %>" href="/admin/loader-private?uid=<%= row.uid %>">Diagnosa</a>
                     <button class="btn btn-sm" type="button" data-action="toggle" data-uid="<%= row.uid %>" data-status="<%= row.status %>"><%= row.status === 'active' ? 'Ban' : 'Unban' %></button>
                     <a class="btn btn-sm" href="/admin/whitelist/<%= row.uid %>">Edit</a>
                     <button class="btn btn-sm btn-danger-ghost" type="button" data-action="delete" data-uid="<%= row.uid %>">Hapus</button>
@@ -208,22 +218,23 @@
               <a href="/admin/whitelist/<%= row.uid %>" class="mono uid-code"><%= row.uid %></a>
               <span class="badge js-status <%= row.status === 'active' ? 'badge-active' : 'badge-banned' %>"><%= row.status %></span>
             </div>
-            <div class="uid-card-scripts">
-              <% row.scripts.forEach(function (name) { %>
-                <span class="chip"><%= name %></span>
-              <% }) %>
-              <% if (row.discord_id) { %>
-                <span class="chip">DC: <%= row.discord_id %></span>
-              <% } %>
-            </div>
-            <% if (row.note) { %>
-              <p class="uid-card-note"><%= row.note %></p>
+            <% if (row.char_name || row.note) { %>
+              <p class="uid-card-note"><%= [row.char_name, row.note].filter(Boolean).join(' · ') %></p>
             <% } %>
+            <% if (row.roles.length) { %>
+              <div class="role-line"><% row.roles.forEach(function (r) { %><span class="role-tag"><%= r %></span><% }) %></div>
+            <% } %>
+            <div class="uid-card-scripts">
+              <% row.scripts.forEach(function (name) { const gone = row.missing.includes(name); %>
+                <span class="chip <%= gone ? 'chip-danger' : '' %>"><%= name %><% if (gone) { %> ⚠<% } %></span>
+              <% }) %>
+            </div>
             <div class="uid-card-meta">
-              <span>Cek: <%= row.last_check_display %></span>
-              <span class="mono"><%= row.check_count %>x</span>
+              <span>Dipakai <%= row.last_check_ago %></span>
+              <span class="mono"><%= row.check_count %>×</span>
             </div>
             <div class="uid-card-actions">
+              <a class="btn btn-sm <%= row.missing.length ? 'btn-warn' : '' %>" href="/admin/loader-private?uid=<%= row.uid %>">Diagnosa</a>
               <button class="btn btn-sm" type="button" data-action="toggle" data-uid="<%= row.uid %>" data-status="<%= row.status %>"><%= row.status === 'active' ? 'Ban' : 'Unban' %></button>
               <a class="btn btn-sm" href="/admin/whitelist/<%= row.uid %>">Edit</a>
               <button class="btn btn-sm btn-danger-ghost" type="button" data-action="delete" data-uid="<%= row.uid %>">Hapus</button>

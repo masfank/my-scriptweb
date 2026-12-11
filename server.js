@@ -12,6 +12,7 @@ const cookieSession = require('cookie-session');
 
 const store = require('./db/store');
 const { startDiscordBot, stopDiscordBot } = require('./bot/discordBot');
+const partners = require('./utils/partners');
 const publicRoutes = require('./routes/public');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
@@ -184,6 +185,7 @@ async function main() {
   const server = app.listen(port, host, () => {
     console.log(`lisensi siap di http://${host}:${port}`);
     startDiscordBot();
+    partners.startScheduler();
   });
 
   const shutdown = (sig) => {

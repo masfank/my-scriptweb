@@ -17,7 +17,7 @@ local CFG = {
     token   = "TOKEN_DARI_PANEL_ADMIN",   -- X-Buyer-Token (isi "" kalau pakai secret)
     secret  = "",                         -- X-App-Secret (opsional, dipakai jika token kosong)
     script  = "auto",                     -- "auto" = cek daftar script UID (auto-run jika 1, menu jika >1)
-    timeout = 10000,                      -- 1..60000 ms
+    timeout = 30000,                      -- 1..60000 ms (naikkan kalau koneksi buyer lambat)
     quiet   = false,                      -- true = jangan cetak pesan sukses
     debug   = false,                      -- true = cetak status/kind mentah tiap kegagalan
     report  = true,                       -- kirim ringkasan gagal ke panel (/api/report)

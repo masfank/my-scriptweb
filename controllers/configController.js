@@ -1,5 +1,7 @@
 'use strict';
 
+const { formatWib } = require('../utils/time');
+
 /**
  * controllers/configController.js — Save & Load Config per UID per script.
  *
@@ -22,8 +24,7 @@ const webConfig = require('../utils/webConfig');
 const UID_RE = /^\d{1,19}$/;
 
 function displayTime(iso) {
-  if (!iso) return '—';
-  return iso.slice(0, 16).replace('T', ' ') + ' UTC';
+  return formatWib(iso);
 }
 
 function readForm(req) {

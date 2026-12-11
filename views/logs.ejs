@@ -8,7 +8,7 @@
     <header class="page-bar">
       <div class="page-bar-title">
         <h1>Log Aktivitas Buyer</h1>
-        <p class="page-bar-sub">Riwayat permintaan eksekusi script ke endpoint <code>GET /api/verify</code> secara kronologis.</p>
+        <p class="page-bar-sub">Semua permintaan loader (publik, private, dan lama) terbaru di atas. Waktu dalam WIB (Asia/Jakarta).</p>
       </div>
       <div class="page-bar-actions">
         <button type="button" class="btn" data-open-modal="modal-webhook">
@@ -25,6 +25,8 @@
         <% } %>
       </div>
     </header>
+
+    <%- include('partials/page_guide', { guideKey: 'logs' }) %>
 
     <section class="metric-strip" aria-label="Ringkasan log aktivitas">
       <div class="metric-item">
@@ -90,7 +92,7 @@
         <table class="table uid-table" data-filterable>
           <thead>
             <tr>
-              <th>Waktu (UTC)</th>
+              <th>Waktu (WIB)</th>
               <th>Status</th>
               <th>UID &amp; Buyer</th>
               <th>Script</th>
@@ -125,7 +127,10 @@
                  ).toLowerCase();
             %>
               <tr data-search="<%= searchBlob %>">
-                <td class="mono muted"><%= row.at_display %></td>
+                <td class="log-time" title="<%= row.at_display %>">
+                  <span class="log-time-main mono"><%= row.at_time %></span>
+                  <span class="log-time-sub"><%= row.at_date %> · <%= row.at_ago %></span>
+                </td>
                 <td>
                   <span class="badge <%= row.is_ok ? 'badge-active' : (row.is_client ? 'badge-warn' : 'badge-banned') %>"<% if (row.detail) { %> title="<%= row.detail %>"<% } %>><%= row.result_label %></span>
                   <% if (row.detail) { %><div class="log-detail mono muted"><%= row.detail %></div><% } %>
@@ -138,9 +143,6 @@
                       <% } else { %>
                         <code class="mono uid-code"><%= row.uid %></code>
                       <% } %>
-                      <% if (row.char_name) { %>
-                        <span class="chip"><%= row.char_name %></span>
-                      <% } %>
                       <button type="button" class="copy-mini" data-copy="<%= row.uid %>" title="Salin UID" aria-label="Salin UID">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
@@ -148,8 +150,11 @@
                         </svg>
                       </button>
                     </div>
+                    <% if (row.char_name) { %>
+                      <div class="log-char"><%= row.char_name %></div>
+                    <% } %>
                     <% if (row.discord_id) { %>
-                      <div class="sub mono">DC: <%= row.discord_id %><% if (row.buyer_note) { %> · <%= row.buyer_note %><% } %></div>
+                      <div class="sub mono" title="Discord ID <%= row.discord_id %>"><%= row.buyer_note || ('DC ' + row.discord_id) %></div>
                     <% } else if (row.buyer_note) { %>
                       <div class="sub"><%= row.buyer_note %></div>
                     <% } else if (!row.in_whitelist) { %>
@@ -160,14 +165,20 @@
                   <% } %>
                 </td>
                 <td>
-                  <% if (row.script) { %>
-                    <span class="chip"><%= row.script %>.lua</span>
+                  <% if (row.script && row.script.charAt(0) === '_') { %>
+                    <span class="muted"><%= { _list: 'daftar script', _verify: 'verifikasi', _stage: 'loader publik', _report: 'laporan device' }[row.script] || row.script %></span>
+                  <% } else if (row.script) { %>
+                    <span class="chip"><%= row.script %></span>
                   <% } else { %>
                     <span class="muted">—</span>
                   <% } %>
                 </td>
                 <td>
-                  <% if (row.via === 'token') { %>
+                  <% if (row.via === 'stage') { %>
+                    <span class="badge badge-active">Loader Bertahap</span>
+                  <% } else if (row.via === 'partner') { %>
+                    <span class="badge badge-warn">Loader Mitra</span>
+                  <% } else if (row.via === 'token') { %>
                     <% if (row.token_label) { %>
                       <span><%= row.token_label %></span>
                       <% if (row.token_id) { %>
@@ -179,7 +190,7 @@
                       <span class="muted">Token Invalid</span>
                     <% } %>
                   <% } else { %>
-                    <span class="badge badge-warn">Legacy Secret</span>
+                    <span class="badge badge-warn">Secret Lama</span>
                   <% } %>
                 </td>
                 <td class="mono muted"><%= row.ip %></td>
@@ -212,11 +223,13 @@
             </div>
             <% if (row.detail) { %><div class="log-detail mono muted"><%= row.detail %></div><% } %>
             <div class="uid-card-scripts">
-              <% if (row.script) { %><span class="chip"><%= row.script %>.lua</span><% } %>
+              <% if (row.script && row.script.charAt(0) !== '_') { %><span class="chip"><%= row.script %></span><% } %>
+              <% if (row.via === 'stage') { %><span class="chip chip-ok">Loader Bertahap</span><% } %>
+              <% if (row.via === 'partner') { %><span class="chip">Loader Mitra</span><% } %>
               <% if (row.token_label) { %><span class="chip"><%= row.token_label %></span><% } %>
             </div>
             <div class="uid-card-meta">
-              <span class="mono"><%= row.at_display %></span>
+              <span class="mono"><%= row.at_time %> · <%= row.at_date %> · <%= row.at_ago %></span>
               <span class="mono"><%= row.ip %></span>
             </div>
           </div>

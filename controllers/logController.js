@@ -5,6 +5,7 @@
  */
 
 const store = require('../db/store');
+const { formatWib, timeAgo } = require('../utils/time');
 const asyncHandler = require('../middleware/asyncHandler');
 
 const PAGE_SIZE = 50;
@@ -20,6 +21,15 @@ const RESULT_LABELS = {
   script_mismatch: 'Ditolak · Tidak Punya Izin Script',
   script_missing: 'Error · File .lua Tidak Ditemukan',
   token_revoked: 'Ditolak · Token Nonaktif / Dicabut',
+  stage_expired: 'Ditolak · Sesi Loader Habis',
+  stage_limited: 'Ditolak · Loader Terlalu Sering',
+  stage_ip_blocked: 'Ditolak · IP Diblokir Sementara',
+  stage_uid_mismatch: 'Ditolak · Tiket Dipakai UID Lain',
+  stage_required: 'Ditolak · Wajib Loader Bertahap',
+  stage_disabled: 'Ditolak · Loader Bertahap Mati',
+  payload_expired: 'Ditolak · Jam Device Tidak Sinkron',
+  replay_detected: 'Ditolak · Request Ganda',
+  encrypted_payload_required: 'Ditolak · Loader Versi Lama',
   client_list: 'Gagal di Client · Daftar Script',
   client_verify: 'Gagal di Client · Verifikasi',
   client_run: 'Gagal di Client · Jalankan Script',
@@ -28,8 +38,7 @@ const RESULT_LABELS = {
 };
 
 function displayTimeFull(iso) {
-  if (!iso || typeof iso !== 'string') return '—';
-  return iso.slice(0, 19).replace('T', ' ') + ' UTC';
+  return formatWib(iso, { seconds: true });
 }
 
 function buildQuery(q, status, script) {
@@ -81,6 +90,9 @@ exports.list = asyncHandler(async (req, res) => {
       id: l.id || '',
       at: l.at || '',
       at_display: displayTimeFull(l.at),
+      at_date: formatWib(l.at, { suffix: false }).split(' ').slice(0, 3).join(' '),
+      at_time: (formatWib(l.at, { seconds: true, suffix: false }).split(' ')[3] || '') + ' WIB',
+      at_ago: timeAgo(l.at),
       uid,
       char_name: l.char_name || '',
       in_whitelist: Boolean(wl),

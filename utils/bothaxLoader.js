@@ -59,7 +59,7 @@ function buildBothaxBody({ baseUrl, token, secret, script, obfuscated, compact }
     secret ? `    token   = ${L('')},` : `    token   = ${L(token || PLACEHOLDER)},`,
     secret ? `    secret  = ${L(secret)},` : `    secret  = ${L('')},`,
     `    script  = ${L(script)},`,
-    '    timeout = 10000,',
+    '    timeout = 30000,',
     '    quiet   = false,',
     '}',
   ];

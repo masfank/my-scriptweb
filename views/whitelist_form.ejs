@@ -11,26 +11,37 @@
         <p class="page-bar-sub">Perbarui status akses, daftar script yang diizinkan, dan catatan untuk UID ini.</p>
       </div>
       <div class="page-bar-actions">
-        <a class="btn" href="/admin/logs?q=<%= encodeURIComponent(uid) %>">Log UID Ini</a>
-        <button type="button" class="btn" data-open-loader-script="<%= selected[0] || 'autofind' %>">Generator Loader</button>
         <a class="btn" href="/admin">← Kembali</a>
+        <a class="btn" href="/admin/logs?q=<%= encodeURIComponent(uid) %>">Log</a>
+        <a class="btn btn-primary" href="/admin/loader-private?uid=<%= uid %>">Diagnosa Loader</a>
       </div>
     </header>
 
     <section class="metric-strip" aria-label="Statistik UID">
       <div class="metric-item">
-        <span class="metric-label">Total Verifikasi</span>
-        <span class="metric-val"><%= check_count %></span>
+        <span class="metric-label">Total Dipakai</span>
+        <span class="metric-val"><%= check_count %>×</span>
       </div>
       <div class="metric-item">
-        <span class="metric-label">Terdaftar Sejak</span>
-        <span class="metric-val"><%= created_display %></span>
+        <span class="metric-label">Terakhir Dipakai</span>
+        <span class="metric-val metric-val-sm" title="<%= last_check_display %>"><%= last_check_ago %></span>
       </div>
       <div class="metric-item">
-        <span class="metric-label">Verifikasi Terakhir</span>
-        <span class="metric-val"><%= last_check_display %></span>
+        <span class="metric-label">Nama Char</span>
+        <span class="metric-val metric-val-sm"><%= char_name || '—' %></span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">Role Terikat</span>
+        <span class="metric-val metric-val-sm"><%= roles.join(', ') || 'Umum' %></span>
       </div>
     </section>
+    <p class="meta-line muted">Terdaftar <%= created_display %></p>
+
+    <% if (missingCount) { %>
+      <div class="banner banner-err">
+        <div class="banner-body"><strong><%= missingCount %> script</strong> yang dicentang tidak punya file di server (ditandai ⚠). Loader akan gagal untuk script itu. Hapus centangnya, atau upload ulang file di <a href="/admin/scripts">Scripts Lua</a>.</div>
+      </div>
+    <% } %>
 
     <section class="panel panel-pad">
       <form method="post" action="/admin/whitelist/<%= uid %>" class="form">
@@ -57,14 +68,17 @@
 
         <div class="field-group">
           <span class="field-label">Script Diizinkan <span class="req">*</span></span>
-          <div class="script-picker-grid">
-            <% scripts.forEach(function (name) { %>
-              <label class="script-check-card">
-                <input type="checkbox" name="scripts" value="<%= name %>" <%= selected.includes(name) ? 'checked' : '' %>>
-                <span class="script-check-name"><%= name %>.lua</span>
-              </label>
-            <% }) %>
-          </div>
+          <% scriptGroups.forEach(function (g) { %>
+            <span class="picker-group-label"><%= g.label %></span>
+            <div class="script-picker-grid">
+              <% g.items.forEach(function (it) { %>
+                <label class="script-check-card <%= it.missing ? 'is-missing' : '' %>"<% if (it.missing) { %> title="File <%= it.name %>.lua tidak ada di server"<% } %>>
+                  <input type="checkbox" name="scripts" value="<%= it.name %>" <%= selected.includes(it.name) ? 'checked' : '' %>>
+                  <span class="script-check-name"><%= it.name %><% if (it.missing) { %> ⚠ file hilang<% } %></span>
+                </label>
+              <% }) %>
+            </div>
+          <% }) %>
         </div>
 
         <div class="form-actions">

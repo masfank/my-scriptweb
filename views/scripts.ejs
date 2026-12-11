@@ -17,6 +17,8 @@
       </div>
     </header>
 
+    <%- include('partials/page_guide', { guideKey: 'scripts' }) %>
+
     <section class="metric-strip" aria-label="Ringkasan script">
       <div class="metric-item">
         <span class="metric-label">Total Script</span>
@@ -43,7 +45,7 @@
           <button type="button" class="client-pill" data-script-filter="cgt" data-client-val="cgt">CGT (<%= rows.filter(function(r){ return r.client === 'cgt'; }).length %>)</button>
           <button type="button" class="client-pill" data-script-filter="bothax" data-client-val="bothax">Bothax (<%= rows.filter(function(r){ return r.client === 'bothax'; }).length %>)</button>
         </div>
-        <span class="muted mono" style="font-size:12px;">Loader Bothax otomatis hanya menampilkan script Bothax</span>
+        <span class="muted mono text-xs">Loader Bothax otomatis hanya menampilkan script Bothax</span>
       </div>
       <div class="table-scroll">
         <table class="table">
@@ -74,7 +76,7 @@
                 <td>
                   <a href="/admin/scripts/<%= encodeURIComponent(row.name) %>" class="mono uid-code"><%= row.name %>.lua</a>
                 </td>
-                <td><span class="chip chip-<%= row.client %>"><%= row.client_label %></span></td>
+                <td><span class="chip chip-<%= row.client %>"><%= row.client_label %></span><% if (row.partner) { %> <a class="chip" href="/admin/partners#p-<%= row.partner %>" title="Script mitra">Mitra: <%= row.partner %></a><% } %></td>
                 <td><span class="chip">v<%= row.version %></span></td>
                 <td class="num mono muted"><%= row.size_kb %> KB</td>
                 <td class="mono muted"><%= row.updated_at_display %></td>

@@ -1,0 +1,95 @@
+<% const fid = p.id || 'new'; %>
+<form method="post" action="<%= action %>" class="<%= isNew ? 'modal-body ' : '' %>form partner-form">
+  <div class="form-grid">
+    <% if (isNew) { %>
+      <div class="field-group">
+        <label class="field-label" for="pf-id-new">ID <span class="req">*</span></label>
+        <input id="pf-id-new" name="id" class="input-control mono" pattern="[a-z0-9][a-z0-9-]{1,23}" maxlength="24" placeholder="zuante" required>
+        <span class="field-hint">Huruf kecil/angka/strip. Tidak bisa diubah.</span>
+      </div>
+    <% } %>
+    <div class="field-group">
+      <label class="field-label" for="pf-name-<%= fid %>">Nama mitra <span class="req">*</span></label>
+      <input id="pf-name-<%= fid %>" name="name" class="input-control" maxlength="40" value="<%= p.name || '' %>" placeholder="AIO ZuanteZx" required>
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="pf-client-<%= fid %>">Client</label>
+      <select id="pf-client-<%= fid %>" name="client" class="input-control">
+        <option value="bothax" <%= p.client !== 'cgt' ? 'selected' : '' %>>Bothax</option>
+        <option value="cgt" <%= p.client === 'cgt' ? 'selected' : '' %>>CGT</option>
+      </select>
+    </div>
+  </div>
+
+  <fieldset class="partner-fieldset">
+    <legend>Loader mitra</legend>
+    <p class="field-hint">Loader asli milik mitra. Dikirim apa adanya ke buyer mitra (lewat role Discord atau sebagai cadangan).</p>
+    <div class="form-grid">
+      <div class="field-group">
+        <label class="field-label" for="pf-ls-<%= fid %>">Script loader</label>
+        <select id="pf-ls-<%= fid %>" name="loader_script" class="input-control mono">
+          <option value="">— buat baru dari isi di bawah (<%= (p.id || '&lt;id&gt;') %>-loader) —</option>
+          <% scriptOptions.forEach(function (s) { %>
+            <option value="<%= s %>" <%= p.loader_script === s ? 'selected' : '' %>><%= s %></option>
+          <% }) %>
+        </select>
+      </div>
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="pf-src-<%= fid %>"><%= p.loader_script ? 'Ganti isi loader (opsional)' : 'Tempel isi loader' %></label>
+      <textarea id="pf-src-<%= fid %>" name="loader_source" class="input-control mono" rows="4" spellcheck="false" placeholder="<%= p.loader_script ? 'Kosongkan kalau tidak diganti' : 'Tempel seluruh isi file loader mitra (mis. Loader BOTHEX AIO.txt)' %>"></textarea>
+    </div>
+    <label class="uid-pick-item">
+      <input type="checkbox" name="fallback" value="1" <%= p.fallback ? 'checked' : '' %>>
+      <span class="uid-pick-main"><span class="uid-pick-note"><strong>Cadangan:</strong> UID yang tidak terdaftar di panel ini (atau tidak punya script untuk client ini) langsung menjalankan loader mitra.</span></span>
+    </label>
+  </fieldset>
+
+  <details class="partner-adv" <%= p.uid_url ? 'open' : '' %>>
+    <summary>Daftar UID dari GitHub / Pastebin (opsional)</summary>
+    <div class="field-group">
+      <label class="field-label" for="pf-url-<%= fid %>">Link daftar UID</label>
+      <input id="pf-url-<%= fid %>" name="uid_url" class="input-control mono" value="<%= p.uid_url || '' %>" placeholder="https://pastebin.com/raw/xxxx">
+      <span class="field-hint">Kosongkan kalau akses mitra cukup lewat role Discord / cadangan. Format: satu UID per baris, JSON, atau tabel Lua.</span>
+    </div>
+    <div class="form-grid">
+      <div class="field-group">
+        <label class="field-label" for="pf-int-<%= fid %>">Sinkron tiap (menit)</label>
+        <input id="pf-int-<%= fid %>" name="interval_min" type="number" min="2" max="120" class="input-control" value="<%= p.interval_min || 5 %>">
+      </div>
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="pf-scripts-<%= fid %>">Script untuk UID di daftar</label>
+      <textarea id="pf-scripts-<%= fid %>" name="scripts" class="input-control mono" rows="2" placeholder="ZX-PNB=LoaderPNB1.lua"><%= p.scriptsText || '' %></textarea>
+      <span class="field-hint">Satu per baris: <code>NamaScript</code> atau <code>NamaScript=path/di/repo.lua</code> (ditarik dari GitHub).</span>
+    </div>
+    <div class="form-grid">
+      <div class="field-group">
+        <label class="field-label" for="pf-repo-<%= fid %>">Repo GitHub</label>
+        <input id="pf-repo-<%= fid %>" name="repo" class="input-control mono" value="<%= p.repo || '' %>" placeholder="owner/repo">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="pf-branch-<%= fid %>">Branch</label>
+        <input id="pf-branch-<%= fid %>" name="branch" class="input-control mono" value="<%= p.branch || 'main' %>">
+      </div>
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="pf-token-<%= fid %>">Token GitHub (repo private)</label>
+      <input id="pf-token-<%= fid %>" name="token" type="password" class="input-control mono" autocomplete="off" spellcheck="false" placeholder="<%= p.tokenHint ? 'Tersimpan ' + p.tokenHint + ' — kosongkan kalau tidak diganti' : 'github_pat_…' %>">
+      <span class="field-hint">Fine-grained token, <strong>hanya repo mitra</strong>, izin <strong>Contents: Read-only</strong>. Jangan pakai token yang pernah ada di loader.</span>
+      <% if (p.tokenHint) { %>
+        <label class="check-inline"><input type="checkbox" name="clear_token" value="1"> Hapus token tersimpan</label>
+      <% } %>
+    </div>
+  </details>
+
+  <label class="uid-pick-item">
+    <input type="checkbox" name="enabled" value="1" <%= p.enabled !== false ? 'checked' : '' %>>
+    <span class="uid-pick-main"><span class="uid-pick-note">Mitra aktif</span></span>
+  </label>
+
+  <div class="<%= isNew ? 'modal-actions' : 'form-actions' %>">
+    <% if (isNew) { %><button type="button" class="btn" data-close-modal>Batal</button><% } %>
+    <button type="submit" class="btn btn-primary"><%= isNew ? 'Simpan Mitra' : 'Simpan Perubahan' %></button>
+  </div>
+</form>

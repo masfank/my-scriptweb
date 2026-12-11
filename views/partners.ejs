@@ -1,0 +1,163 @@
+<%- include('partials/head', { title: title }) %>
+<div class="app-shell">
+  <%- include('partials/nav', { admin: admin, active: 'partners' }) %>
+
+  <main class="main-content">
+    <%- include('partials/banner', { msg: msg, err: err }) %>
+
+    <header class="page-bar">
+      <div class="page-bar-title">
+        <h1>Mitra</h1>
+        <p class="page-bar-sub">Penjual lain dengan loader sendiri. Buyer mitra memakai <strong>Loader Publik</strong> yang sama: dideteksi lewat role Discord, daftar UID, atau langsung diarahkan ke loader mitra kalau UID tidak terdaftar di panel ini.</p>
+      </div>
+      <div class="page-bar-actions">
+        <button type="button" class="btn btn-primary" data-open-modal="modal-add-partner">+ Tambah Mitra</button>
+      </div>
+    </header>
+
+    <%- include('partials/page_guide', { guideKey: 'partners' }) %>
+
+    <% if (rows.some(function (r) { return r.uid_url; })) { %>
+    <section class="panel panel-pad">
+      <h2 class="panel-title">Cek UID</h2>
+      <form method="get" action="/admin/partners" class="form-inline partner-search">
+        <input name="q" class="input-control mono" inputmode="numeric" placeholder="Cek UID di daftar UID mitra…" value="<%= q %>">
+        <button class="btn" type="submit">Cek</button>
+      </form>
+      <% if (q) { %>
+        <p class="meta-line">
+          <% const hits = rows.filter(function (r) { return r.match; }); %>
+          <% if (hits.length) { %>
+            UID <code class="mono"><%= q %></code> terdaftar di: <% hits.forEach(function (r, i) { %><strong><%= r.name %></strong><%= r.match.expires ? ' (s/d ' + r.match.expires + ')' : '' %><%= i < hits.length - 1 ? ', ' : '' %><% }) %>.
+          <% } else { %>
+            UID <code class="mono"><%= q %></code> tidak ada di daftar mitra mana pun (sinkron terakhir).
+          <% } %>
+        </p>
+      <% } %>
+    </section>
+    <% } %>
+
+    <% if (!rows.length) { %>
+      <section class="panel">
+        <div class="empty-state">
+          <h3>Belum ada mitra</h3>
+          <p>Tambahkan mitra dengan link daftar UID-nya (GitHub raw / Pastebin) dan nama script-nya.</p>
+        </div>
+      </section>
+    <% } %>
+
+    <% rows.forEach(function (p) { %>
+      <section class="panel panel-pad partner-card" id="p-<%= p.id %>">
+        <div class="partner-head">
+          <div>
+            <h2 class="panel-title"><%= p.name %> <span class="muted mono">· <%= p.id %></span></h2>
+            <span class="badge <%= p.enabled === false ? 'badge-banned' : 'badge-active' %>"><%= p.enabled === false ? 'nonaktif' : 'aktif' %></span>
+            <span class="chip chip-<%= p.client %>"><%= p.client === 'cgt' ? 'CGT' : 'Bothax' %></span>
+          </div>
+          <div class="row-actions">
+            <% if (p.uid_url) { %>
+            <form method="post" action="/admin/partners/<%= p.id %>/sync" class="inline-form">
+              <input type="hidden" name="what" value="uids">
+              <button class="btn btn-sm btn-primary" type="submit">Sinkron UID</button>
+            </form>
+            <% } %>
+            <% if (p.repo) { %>
+              <form method="post" action="/admin/partners/<%= p.id %>/sync" class="inline-form">
+                <input type="hidden" name="what" value="scripts">
+                <button class="btn btn-sm" type="submit">Tarik Script dari GitHub</button>
+              </form>
+            <% } %>
+            <form method="post" action="/admin/partners/<%= p.id %>/toggle" class="inline-form">
+              <button class="btn btn-sm" type="submit"><%= p.enabled === false ? 'Aktifkan' : 'Nonaktifkan' %></button>
+            </form>
+            <form method="post" action="/admin/partners/<%= p.id %>/delete" class="inline-form" data-confirm="Hapus mitra '<%= p.name %>'? Buyer mitra tidak bisa memuat script mitra lagi. File script tetap ada." data-confirm-title="Hapus Mitra">
+              <button class="btn btn-sm btn-danger-ghost" type="submit">Hapus</button>
+            </form>
+          </div>
+        </div>
+
+        <% p.loaderWarnings.forEach(function (w) { %>
+          <div class="banner banner-warn"><div class="banner-body"><strong>Loader mitra:</strong> <%= w %></div></div>
+        <% }) %>
+        <% if (p.sync_error && p.uid_url) { %>
+          <div class="banner banner-err"><div class="banner-body"><strong>Sinkron terakhir gagal:</strong> <%= p.sync_error %><br>Daftar UID yang dipakai: hasil sinkron sukses terakhir (<%= p.syncedDisplay %>).</div></div>
+        <% } %>
+        <% if (p.scripts_error) { %>
+          <div class="banner banner-warn"><div class="banner-body"><strong>Tarik script:</strong> <%= p.scripts_error %></div></div>
+        <% } %>
+
+        <section class="metric-strip">
+          <div class="metric-item"><span class="metric-label">UID via role</span><span class="metric-val"><%= p.buyerUids %></span></div>
+          <% if (p.uid_url) { %><div class="metric-item"><span class="metric-label">UID di daftar</span><span class="metric-val"><%= p.uidCount %></span></div><% } %>
+          <div class="metric-item"><span class="metric-label">Run 24 jam</span><span class="metric-val"><%= p.runs24 %></span></div>
+          <div class="metric-item"><span class="metric-label">UID berbeda 24 jam</span><span class="metric-val"><%= p.runUids24 %></span></div>
+        </section>
+
+        <dl class="kv">
+          <dt>Loader mitra</dt>
+          <dd>
+            <% if (!p.loader_script) { %><span class="muted">belum diisi</span>
+            <% } else if (!p.loaderExists) { %><span class="chip chip-danger"><%= p.loader_script %> ⚠ belum ada file</span>
+            <% } else { %><a class="chip" href="/admin/scripts/<%= p.loader_script %>"><%= p.loader_script %></a><% } %>
+            <% if (p.fallback) { %><span class="badge badge-active">cadangan aktif</span><% } else { %><span class="badge badge-muted">cadangan mati</span><% } %>
+          </dd>
+          <dt>Role Discord</dt>
+          <dd>
+            <% if (p.roles.length) { %>
+              <% p.roles.forEach(function (r) { %><span class="role-tag"><%= r.label %> · maks <%= r.max %> UID</span> <% }) %>
+            <% } else { %>
+              <span class="muted">Belum ada role yang memberi loader ini.</span> <a href="/admin/bot">Mapping di Bot Discord →</a>
+            <% } %>
+          </dd>
+          <% if (p.uid_url) { %>
+          <dt>Daftar UID</dt><dd class="mono"><%= p.uid_url %></dd>
+          <dt>Sinkron sukses</dt><dd><%= p.syncedDisplay %> · tiap <%= p.interval_min %> menit<% if (p.sync_stats) { %> · <%= p.sync_stats.expired %> kedaluwarsa, <%= p.sync_stats.disabled %> nonaktif, <%= p.sync_stats.invalid %> baris diabaikan<% } %></dd>
+          <% } %>
+          <% if (p.scriptRows.length) { %>
+          <dt>Script daftar</dt>
+          <dd>
+            <% p.scriptRows.forEach(function (s) { %>
+              <span class="chip <%= s.hasFile ? '' : 'chip-danger' %>"<% if (!s.hasFile) { %> title="File <%= s.name %>.lua belum ada di server"<% } %>><%= s.name %><% if (!s.hasFile) { %> ⚠ belum ada file<% } %></span>
+            <% }) %>
+          </dd>
+          <% } %>
+          <% if (p.repo) { %>
+            <dt>Repo GitHub</dt><dd class="mono"><%= p.repo %>@<%= p.branch %><%= p.scriptsSyncedDisplay ? ' · ditarik ' + p.scriptsSyncedDisplay : '' %></dd>
+            <dt>Token GitHub</dt>
+            <dd><% if (p.tokenSource === 'panel') { %><span class="badge badge-active">tersimpan <%= p.tokenHint %></span><% } else if (p.tokenSource === 'env') { %><span class="badge badge-active">dari env server</span><% } else { %><span class="badge badge-warn">belum ada</span> Repo private butuh token — isi di <em>Ubah pengaturan</em>.<% } %></dd>
+          <% } %>
+        </dl>
+
+        <% if (p.sample.length) { %>
+          <details class="partner-sample">
+            <summary>Contoh UID (<%= p.sample.length %> dari <%= p.uidCount %>)</summary>
+            <ul class="partner-uids">
+              <% p.sample.forEach(function (u) { %>
+                <li><code class="mono"><%= u.uid %></code><%= u.name ? ' · ' + u.name : '' %><%= u.expires ? ' · s/d ' + u.expires : '' %></li>
+              <% }) %>
+            </ul>
+          </details>
+        <% } %>
+
+        <details class="partner-edit">
+          <summary>Ubah pengaturan</summary>
+          <%- include('partials/partner_form', { p: p, scriptOptions: scriptOptions, action: '/admin/partners/' + p.id, isNew: false }) %>
+        </details>
+      </section>
+    <% }) %>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="modal-add-partner" role="dialog" aria-modal="true" aria-labelledby="add-partner-title" hidden>
+  <div class="modal-card modal-card-lg">
+    <div class="modal-head">
+      <h3 class="modal-title" id="add-partner-title">Tambah Mitra</h3>
+      <button type="button" class="icon-btn" data-close-modal aria-label="Tutup">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <%- include('partials/partner_form', { p: { id: '', name: '', uid_url: '', repo: '', client: 'bothax', branch: 'main', interval_min: 5, enabled: true, fallback: true, scriptsText: '' }, scriptOptions: scriptOptions, action: '/admin/partners', isNew: true }) %>
+  </div>
+</div>
+
+<%- include('partials/foot') %>

@@ -258,3 +258,31 @@
     width: 100%;
   }
 }
+
+/* v3.1 — bar simpan tidak menutupi field terakhir; sudut & aksen konsisten dengan panel */
+.buyer-shell {
+  padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+}
+
+.buyer-save-bar {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.buyer-save-btn {
+  background: #22c55e;
+  border-color: #22c55e;
+  color: #04130a;
+}
+
+.buyer-save-btn:hover {
+  background: #4ade80;
+  border-color: #4ade80;
+  color: #04130a;
+}
+
+.script-tab.active {
+  background: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.3);
+  color: #22c55e;
+}

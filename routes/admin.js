@@ -16,6 +16,10 @@ const backup = require('../controllers/backupController');
 const bot = require('../controllers/botController');
 const loaderGen = require('../controllers/loaderGenController');
 const configs = require('../controllers/configController');
+const loaderPrivate = require('../controllers/loaderPrivateController');
+const changelogPage = require('../controllers/changelogController');
+const partnerPage = require('../controllers/partnerController');
+const guidePage = require('../controllers/guideController');
 
 const router = express.Router();
 
@@ -68,6 +72,12 @@ router.use(async (req, res, next) => {
   next();
 });
 
+router.use(changelogPage.unseenBadge);
+router.use(guidePage.locals);
+
+router.get('/panduan', guidePage.show);
+
+router.get('/changelog', changelogPage.show);
 router.get('/', whitelist.dashboard);
 router.get('/whitelist/export', whitelist.exportData);
 router.post('/whitelist/import', whitelist.importData);
@@ -102,7 +112,30 @@ router.post('/tokens/:id/delete', tokens.remove);
 router.get('/secret', requireOwner, settings.show);
 router.post('/secret/rotate', requireOwner, settings.rotate);
 router.get('/generator/loader', loaderGen.show);
+
+/* Loader Private: diagnosa, perbaikan cepat, Loader Darurat, panduan error */
+router.get('/loader-private', loaderPrivate.show);
+router.get('/loader-private/docs', loaderPrivate.docs);
+router.post('/loader-private/fix', loaderPrivate.fix);
+router.post('/loader-private/emergency', loaderPrivate.createEmergency);
+router.post('/loader-private/emergency/:id/revoke', loaderPrivate.revokeEmergency);
+router.get('/loader-private/emergency/:id.lua', loaderPrivate.downloadEmergency);
 router.post('/secret/legacy', requireOwner, settings.setLegacy);
+router.post('/secret/stage', requireOwner, settings.setStage);
+router.post('/secret/stage/rotate', requireOwner, settings.rotateStage);
+router.post('/secret/clock', requireOwner, settings.setClock);
+
+/* Mitra: penjual lain dengan daftar UID di GitHub/Pastebin (khusus Admin) */
+function validatePartnerId(req, res, next) {
+  if (!/^[a-z0-9][a-z0-9-]{1,23}$/.test(req.params.id)) return rejectParam(req, res, 'ID mitra tidak valid');
+  next();
+}
+router.get('/partners', requireOwner, partnerPage.list);
+router.post('/partners', requireOwner, partnerPage.save);
+router.post('/partners/:id', requireOwner, validatePartnerId, partnerPage.save);
+router.post('/partners/:id/sync', requireOwner, validatePartnerId, partnerPage.syncNow);
+router.post('/partners/:id/toggle', requireOwner, validatePartnerId, partnerPage.toggle);
+router.post('/partners/:id/delete', requireOwner, validatePartnerId, partnerPage.remove);
 
 /* kelola akun admin & leader (khusus Admin) */
 router.get('/users', requireOwner, users.list);
@@ -116,6 +149,7 @@ router.post('/bot/config', requireOwner, bot.saveConfig);
 router.post('/bot/role-script', requireOwner, bot.addRoleScript);
 router.post('/bot/role-script/:roleId/delete', requireOwner, bot.removeRoleScript);
 router.post('/bot/max', requireOwner, bot.setMaxWeb);
+router.post('/bot/sync', requireOwner, bot.syncRoles);
 
 /* universal backup export & import semua data (khusus Admin) */
 router.get('/backup/export', requireOwner, backup.exportAll);

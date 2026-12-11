@@ -8,15 +8,15 @@
     <header class="page-bar">
       <div class="page-bar-title">
         <h1>Bot Discord</h1>
-        <p class="page-bar-sub">Atur Role Buyer, Prefix Command, Default Script, dan kuota UID per role langsung dari panel.</p>
+        <p class="page-bar-sub">Role Discord → script yang didapat buyer, dan berapa UID boleh didaftarkan.</p>
       </div>
       <div class="page-bar-actions">
         <% if (botStatus.ready) { %>
-          <span class="badge badge-active">Online: <%= botStatus.tag %></span>
+          <span class="badge badge-active">● Online: <%= botStatus.tag %></span>
         <% } else if (botStatus.tokenSet) { %>
           <span class="badge badge-muted">Menghubungkan…</span>
         <% } else { %>
-          <span class="badge badge-banned">Token Env Belum Di-set</span>
+          <span class="badge badge-banned">Bot mati — token belum di-set</span>
         <% } %>
       </div>
     </header>
@@ -24,255 +24,298 @@
     <% if (!botStatus.tokenSet) { %>
       <div class="banner banner-warn">
         <div class="banner-body">
-          Set <code>DISCORD_BOT_TOKEN</code> di <code>.env</code> atau Railway Variables (dan aktifkan <strong>Message Content Intent</strong> di Discord Developer Portal) agar bot otomatis online saat server start.
+          Bot belum jalan. Isi <code>DISCORD_BOT_TOKEN</code> di <code>.env</code> / Railway Variables dan aktifkan <strong>Message Content Intent</strong> di Discord Developer Portal, lalu restart server.
         </div>
       </div>
     <% } %>
 
-    <section class="panel panel-pad form">
-      <form method="post" action="/admin/bot/config" class="form">
-        <div class="form-grid">
-          <div class="field-group">
-            <label class="field-label" for="bot-prefix">Prefix Command</label>
-            <input id="bot-prefix" type="text" name="prefix" class="input-control mono" maxlength="5" value="<%= botConfig.prefix %>" placeholder="!">
-            <span class="field-hint">Contoh: <code>!</code> → buyer pakai <code>!add 123456</code>, <code>!myuid</code>.</span>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="bot-buyer-roles">Buyer Role IDs Umum (Opsional)</label>
-            <input id="bot-buyer-roles" type="text" name="buyer_role_ids" class="input-control mono" value="<%= botConfig.buyer_role_ids.join(', ') %>" placeholder="123456789012345678, 987654321098765432">
-            <span class="field-hint">Role yang sudah ada di <strong>Mapping Role &rarr; Script</strong> di bawah otomatis boleh <code><%= botConfig.prefix %>add</code>. Kosongkan jika semua role sudah di-mapping per script.</span>
-          </div>
-        </div>
+    <%- include('partials/page_guide', { guideKey: 'bot' }) %>
 
-        <div class="field-group">
-          <label class="field-label" for="bot-admin-roles">Admin Role IDs (Opsional)</label>
-          <input id="bot-admin-roles" type="text" name="admin_role_ids" class="input-control mono" value="<%= botConfig.admin_role_ids.join(', ') %>" placeholder="Role ID tambahan selain Administrator untuk !setmax">
-        </div>
-
-        <div class="field-group">
-          <span class="field-label">Default Script (Fallback jika Role belum di-mapping)</span>
-          <% if (scripts.length === 0) { %>
-            <p class="muted">Belum ada script Lua.</p>
-          <% } else { %>
-            <div class="script-picker-grid">
-              <% scripts.forEach(function (name) { %>
-                <label class="script-check-card">
-                  <input type="checkbox" name="default_scripts" value="<%= name %>" <%= botConfig.default_scripts.includes(name) ? 'checked' : '' %>>
-                  <span class="script-check-name"><%= name %>.lua</span>
-                </label>
-              <% }); %>
-            </div>
-          <% } %>
-          <span class="field-hint">Hanya dipakai kalau role buyer tidak ada di <strong>Mapping Role &rarr; Script</strong>. Untuk aturan per role Discord, gunakan panel Mapping di bawah.</span>
-        </div>
-
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">Simpan Pengaturan Bot</button>
-        </div>
-      </form>
-    </section>
-
-    <section class="panel panel-pad form">
-      <div class="page-bar">
-        <div class="page-bar-title">
-          <h2>Mapping Role Discord &rarr; Script</h2>
-          <p class="page-bar-sub">Atur role Discord mana yang otomatis memberi akses script tertentu saat buyer menjalankan <code><%= botConfig.prefix %>add &lt;uid&gt;</code>. Jika user punya beberapa role, semua script-nya digabung.</p>
+    <!-- 1. Role → Script -->
+    <section class="panel panel-pad" id="roles">
+      <div class="step-head">
+        <span class="section-num">1</span>
+        <div>
+          <h2 class="panel-title">Role → Script</h2>
+          <p class="muted">Buyer dengan role ini mengetik <code><%= botConfig.prefix %>add &lt;uid&gt; &lt;role&gt;</code> dan langsung dapat script-nya. Tiap role punya slot UID sendiri.</p>
         </div>
       </div>
 
-      <form method="post" action="/admin/bot/role-script" class="form">
-        <% const hasRoles = typeof discordRoles !== 'undefined' && Array.isArray(discordRoles) && discordRoles.length > 0; %>
-        <% if (hasRoles || (botConfig.buyer_role_ids && botConfig.buyer_role_ids.length > 0)) { %>
-          <div class="field-group">
-            <label class="field-label" for="discord-role-picker">Pilih Role dari Discord</label>
-            <select id="discord-role-picker" class="input-control">
-              <option value="">— Pilih role Discord untuk auto-isi Role ID &amp; Label —</option>
-              <% if (hasRoles) { %>
-                <% discordRoles.forEach(function (dr) { %>
-                  <option value="<%= dr.id %>" data-role-name="<%= dr.name %>">@<%= dr.name %> — <%= dr.id %> (<%= dr.guildName %>)</option>
-                <% }); %>
-              <% } else { %>
-                <% botConfig.buyer_role_ids.forEach(function (rid) { %>
-                  <option value="<%= rid %>" data-role-name="">Role ID: <%= rid %></option>
-                <% }); %>
-              <% } %>
-            </select>
-          </div>
-        <% } %>
-
-        <div class="form-grid">
-          <div class="field-group">
-            <label class="field-label" for="role_id">Discord Role ID <span class="req">*</span></label>
-            <input id="role_id" name="role_id" type="text" class="input-control mono" inputmode="numeric" required pattern="\d{15,22}" placeholder="123456789012345678">
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="label">Label (Opsional)</label>
-            <input id="label" name="label" type="text" class="input-control" maxlength="60" placeholder="SB Buyer">
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="role_max_uids">Maks UID per Buyer <span class="req">*</span></label>
-            <input id="role_max_uids" name="max_uids" type="number" class="input-control mono" min="1" max="100" value="1" required>
-            <span class="field-hint">Default kuota role. Bisa di-override per buyer di bawah atau lewat <code><%= botConfig.prefix %>setmax</code>.</span>
-          </div>
+      <% if (botConfig.role_scripts && botConfig.role_scripts.length) { %>
+        <div class="role-cards">
+          <% botConfig.role_scripts.forEach(function (r) { %>
+            <article class="role-card">
+              <div class="role-card-head">
+                <div>
+                  <strong class="role-card-name"><%= r.label || roleNames[r.role_id] || 'Tanpa nama' %></strong>
+                  <span class="muted mono text-xs">@<%= roleNames[r.role_id] || r.role_id %></span>
+                </div>
+                <form method="post" action="/admin/bot/role-script/<%= r.role_id %>/delete" data-confirm="Hapus role <%= r.label || r.role_id %>? Buyer yang sudah terdaftar tetap punya script-nya; buyer baru tidak bisa !add dengan role ini." data-confirm-title="Hapus Role">
+                  <button type="submit" class="btn btn-sm btn-danger-ghost">Hapus</button>
+                </form>
+              </div>
+              <div class="role-card-scripts">
+                <% (r.scripts || []).forEach(function (sc) { const info = scriptInfo[sc] || { client: 'cgt', missing: true }; %>
+                  <span class="chip chip-<%= info.client %> <%= info.missing ? 'chip-danger' : '' %>"<% if (info.missing) { %> title="File <%= sc %>.lua tidak ada"<% } %>><%= sc %><% if (info.partner) { %> · mitra<% } %><% if (info.missing) { %> ⚠<% } %></span>
+                <% }) %>
+              </div>
+              <div class="role-card-meta">
+                <span><strong><%= r.max_uids || 1 %></strong> UID / buyer</span>
+                <span><strong><%= roleUidCount[r.role_id] || 0 %></strong> UID terdaftar</span>
+              </div>
+            </article>
+          <% }) %>
         </div>
+      <% } else { %>
+        <div class="empty-state"><p>Belum ada role. Tambahkan di bawah supaya buyer bisa <code><%= botConfig.prefix %>add</code>.</p></div>
+      <% } %>
 
-        <div class="field-group">
-          <span class="field-label">Script yang Diberikan</span>
-          <% if (scripts && scripts.length) { %>
-            <div class="script-picker-grid">
-              <% scripts.forEach((s) => { %>
-                <label class="script-check-card">
-                  <input type="checkbox" name="scripts" value="<%= s %>">
-                  <span class="script-check-name"><%= s %>.lua</span>
-                </label>
-              <% }) %>
+      <details class="add-box" <%= (botConfig.role_scripts || []).length ? '' : 'open' %>>
+        <summary class="btn btn-primary">+ Tambah / ubah role</summary>
+        <form method="post" action="/admin/bot/role-script" class="form add-box-body">
+          <% const hasRoles = typeof discordRoles !== 'undefined' && Array.isArray(discordRoles) && discordRoles.length > 0; %>
+          <div class="form-grid">
+            <% if (hasRoles) { %>
+              <div class="field-group">
+                <label class="field-label" for="discord-role-picker">Role Discord <span class="req">*</span></label>
+                <select id="discord-role-picker" class="input-control">
+                  <option value="">— Pilih role —</option>
+                  <% discordRoles.forEach(function (dr) { %>
+                    <option value="<%= dr.id %>" data-role-name="<%= dr.name %>">@<%= dr.name %></option>
+                  <% }); %>
+                </select>
+                <span class="field-hint">Pilih role yang sama untuk mengubah role yang sudah ada.</span>
+              </div>
+            <% } %>
+            <div class="field-group">
+              <label class="field-label" for="role_id">Role ID <span class="req">*</span></label>
+              <input id="role_id" name="role_id" type="text" class="input-control mono" inputmode="numeric" required pattern="\d{15,22}" placeholder="123456789012345678">
+              <span class="field-hint"><%= hasRoles ? 'Terisi otomatis dari pilihan role.' : 'Discord: Settings → Roles → klik kanan role → Copy Role ID.' %></span>
             </div>
-          <% } else { %>
-            <p class="muted">Belum ada script di database.</p>
-          <% } %>
-        </div>
+            <div class="field-group">
+              <label class="field-label" for="label">Nama tampilan</label>
+              <input id="label" name="label" type="text" class="input-control" maxlength="60" placeholder="PNB">
+              <span class="field-hint">Yang diketik buyer: <code><%= botConfig.prefix %>add 123 PNB</code></span>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="role_max_uids">UID per buyer <span class="req">*</span></label>
+              <input id="role_max_uids" name="max_uids" type="number" class="input-control mono" min="1" max="100" value="1" required>
+            </div>
+          </div>
 
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">+ Tambah Mapping</button>
-        </div>
-      </form>
-
-      <div class="table-scroll">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Label</th>
-              <th>Role ID</th>
-              <th>Script</th>
-              <th class="num">Maks UID/buyer</th>
-              <th class="col-actions">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% if (botConfig.role_scripts && botConfig.role_scripts.length) { %>
-              <% botConfig.role_scripts.forEach((r) => { %>
-                <tr>
-                  <td><strong><%= r.label || '—' %></strong></td>
-                  <td class="mono"><%= r.role_id %></td>
-                  <td>
-                    <% if (r.scripts && r.scripts.length) { %>
-                      <div class="tag-list">
-                        <% r.scripts.forEach((sc) => { %>
-                          <span class="badge badge-muted mono"><%= sc %></span>
-                        <% }) %>
-                      </div>
-                    <% } else { %>
-                      <span class="muted">—</span>
-                    <% } %>
-                  </td>
-                  <td class="num mono"><%= r.max_uids || 1 %></td>
-                  <td class="col-actions">
-                    <form method="post" action="/admin/bot/role-script/<%= r.role_id %>/delete" data-confirm="Hapus mapping role <%= r.label || r.role_id %>?">
-                      <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
-                    </form>
-                  </td>
-                </tr>
+          <div class="field-group">
+            <span class="field-label">Script yang didapat <span class="req">*</span></span>
+            <% if (scripts && scripts.length) { %>
+              <% ['cgt', 'bothax'].forEach(function (cl) { const list = scripts.filter(function (s) { return scriptInfo[s] && scriptInfo[s].client === cl && !scriptInfo[s].missing; }); if (!list.length) return; %>
+                <span class="picker-group-label"><%= cl === 'cgt' ? 'CGT' : 'Bothax' %></span>
+                <div class="script-picker-grid">
+                  <% list.forEach(function (s) { %>
+                    <label class="script-check-card">
+                      <input type="checkbox" name="scripts" value="<%= s %>">
+                      <span class="script-check-name"><%= s %><% if (scriptInfo[s].partner) { %> <span class="muted">· mitra</span><% } %></span>
+                    </label>
+                  <% }) %>
+                </div>
               <% }) %>
             <% } else { %>
-              <tr>
-                <td colspan="5">
-                  <div class="empty-state">
-                    <p>Belum ada mapping role &rarr; script.</p>
-                  </div>
-                </td>
-              </tr>
+              <p class="muted">Belum ada script. Upload dulu di <a href="/admin/scripts">Scripts Lua</a>.</p>
             <% } %>
-          </tbody>
-        </table>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Simpan Role</button>
+          </div>
+        </form>
+      </details>
+    </section>
+
+    <!-- 2. Slot buyer -->
+    <section class="panel panel-pad" id="slot">
+      <div class="step-head">
+        <span class="section-num">2</span>
+        <div>
+          <h2 class="panel-title">Slot UID per buyer</h2>
+          <p class="muted">Buyer minta tambah slot? Ubah angka di tabel lalu Simpan, atau ketik <code><%= botConfig.prefix %>setmax @buyer &lt;role&gt; &lt;jumlah&gt;</code> di Discord.</p>
+        </div>
+      </div>
+
+      <details class="add-box">
+        <summary class="btn">+ Tambah slot untuk buyer lain</summary>
+        <form method="post" action="/admin/bot/max" class="form add-box-body">
+          <div class="form-grid">
+            <div class="field-group">
+              <label class="field-label" for="max-discord-id">Discord User ID <span class="req">*</span></label>
+              <input id="max-discord-id" type="text" name="discord_id" class="input-control mono" inputmode="numeric" pattern="\d{15,22}" maxlength="22" placeholder="412345678901234567" required>
+              <span class="field-hint">Discord: klik kanan nama buyer → Copy User ID.</span>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="max-role">Role</label>
+              <select id="max-role" name="role_id" class="input-control">
+                <% botConfig.role_scripts.forEach(function (r) { %>
+                  <option value="<%= r.role_id %>"><%= r.label || r.role_id %> (default <%= r.max_uids || 1 %>)</option>
+                <% }); %>
+                <option value="">Umum (UID tanpa role)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="max-uids-val">Jumlah slot <span class="req">*</span></label>
+              <input id="max-uids-val" type="number" name="max_uids" class="input-control mono" min="1" max="100" value="2" required>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="max-note">Catatan</label>
+              <input id="max-note" type="text" name="note" class="input-control" maxlength="200" placeholder="nama buyer">
+            </div>
+          </div>
+          <div class="form-actions"><button type="submit" class="btn btn-primary">Simpan Slot</button></div>
+        </form>
+      </details>
+
+      <% if (buyers.length === 0) { %>
+        <div class="empty-state"><p>Belum ada buyer. Tercatat otomatis saat buyer pakai <code><%= botConfig.prefix %>add</code>.</p></div>
+      <% } %>
+      <div class="buyer-quota-list">
+        <% buyers.forEach(function (b) { %>
+          <article class="buyer-quota">
+            <div class="buyer-quota-head">
+              <strong><%= b.note || 'Tanpa nama' %></strong>
+              <button type="button" class="sub mono copy-text" data-copy="<%= b.discord_id %>" title="Salin Discord ID">DC <%= b.discord_id %></button>
+            </div>
+            <div class="buyer-quota-rows">
+              <% b.quotas.filter(function (q) { return q.used > 0 || q.max !== q.defaultMax; }).forEach(function (q) { const fId = 'quota-form-' + b.discord_id + '-' + (q.role_id || 'general'); %>
+                <form id="<%= fId %>" method="post" action="/admin/bot/max" class="buyer-quota-row">
+                  <input type="hidden" name="discord_id" value="<%= b.discord_id %>">
+                  <% if (q.role_id) { %><input type="hidden" name="role_id" value="<%= q.role_id %>"><% } %>
+                  <input type="hidden" name="note" value="<%= b.note %>">
+                  <span class="buyer-quota-role"><%= q.label %></span>
+                  <span class="buyer-quota-used <%= q.used >= q.max ? 'is-full' : '' %>"><%= q.used %> dipakai</span>
+                  <label class="buyer-quota-max">dari <input type="number" name="max_uids" class="input-control mono input-quota-num" min="1" max="100" value="<%= q.max %>" required aria-label="Slot <%= q.label %>"></label>
+                  <button type="submit" class="btn btn-sm">Simpan</button>
+                </form>
+              <% }) %>
+              <% const idle = b.quotas.filter(function (q) { return q.used === 0 && q.max === q.defaultMax; }); %>
+              <% if (idle.length) { %>
+                <details class="buyer-quota-more">
+                  <summary><%= idle.length %> role lain belum dipakai</summary>
+                  <% idle.forEach(function (q) { const fId = 'quota-form-' + b.discord_id + '-' + (q.role_id || 'general'); %>
+                    <form id="<%= fId %>" method="post" action="/admin/bot/max" class="buyer-quota-row">
+                      <input type="hidden" name="discord_id" value="<%= b.discord_id %>">
+                      <% if (q.role_id) { %><input type="hidden" name="role_id" value="<%= q.role_id %>"><% } %>
+                      <input type="hidden" name="note" value="<%= b.note %>">
+                      <span class="buyer-quota-role"><%= q.label %></span>
+                      <span class="buyer-quota-used">0 dipakai</span>
+                      <label class="buyer-quota-max">dari <input type="number" name="max_uids" class="input-control mono input-quota-num" min="1" max="100" value="<%= q.max %>" required aria-label="Slot <%= q.label %>"></label>
+                      <button type="submit" class="btn btn-sm">Simpan</button>
+                    </form>
+                  <% }) %>
+                </details>
+              <% } %>
+            </div>
+          </article>
+        <% }) %>
       </div>
     </section>
 
-    <section class="panel panel-pad form">
-      <div class="page-bar">
-        <div class="page-bar-title">
-          <h2>Kuota UID Buyer</h2>
-          <p class="page-bar-sub">Default 1 UID per role. Atur default di Mapping Role atau override per buyer di sini / lewat command <code><%= botConfig.prefix %>setmax @buyer &lt;role&gt; 2</code>.</p>
+    <!-- Sinkron role otomatis -->
+    <section class="panel panel-pad" id="sync">
+      <div class="step-head">
+        <span class="section-num">↻</span>
+        <div>
+          <h2 class="panel-title">Sinkron role otomatis</h2>
+          <p class="muted">Kalau role buyer dicabut di Discord atau buyer keluar server, akses script dari role itu otomatis dicabut dari UID-nya. Script dari role lain dan script default tidak tersentuh.</p>
         </div>
       </div>
 
-      <form method="post" action="/admin/bot/max" class="form-grid">
-        <div class="field-group">
-          <label class="field-label" for="max-discord-id">Discord User ID <span class="req">*</span></label>
-          <input id="max-discord-id" type="text" name="discord_id" class="input-control mono" inputmode="numeric" pattern="\d{15,22}" maxlength="22" placeholder="412345678901234567" required>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="max-role">Role</label>
-          <select id="max-role" name="role_id" class="input-control">
-            <option value="">Umum (fallback)</option>
-            <% botConfig.role_scripts.forEach(function (r) { %>
-              <option value="<%= r.role_id %>"><%= r.label || r.role_id %> — default <%= r.max_uids || 1 %></option>
-            <% }); %>
-          </select>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="max-uids-val">Maksimal UID <span class="req">*</span></label>
-          <input id="max-uids-val" type="number" name="max_uids" class="input-control mono" min="1" max="100" value="2" required>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="max-note">Catatan / Username</label>
-          <input id="max-note" type="text" name="note" class="input-control" maxlength="200" placeholder="Budi">
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">Simpan Kuota</button>
-        </div>
+      <div class="sync-status">
+        <% if (!botStatus.ready) { %>
+          <span class="badge badge-muted">Bot offline</span>
+        <% } else if (!sync.enabled) { %>
+          <span class="badge badge-warn">Dimatikan</span> <span class="muted">Nyalakan di Pengaturan bot.</span>
+        <% } else if (sync.intent === false) { %>
+          <span class="badge badge-banned">Tidak aktif — Server Members Intent mati</span>
+          <span class="muted">Discord Developer Portal → aplikasi bot → Bot → nyalakan <strong>Server Members Intent</strong>, lalu restart server. Sementara itu pakai tombol di bawah atau <code><%= botConfig.prefix %>sync</code>.</span>
+        <% } else { %>
+          <span class="badge badge-active">● Aktif</span> <span class="muted">Langsung saat role berubah + pemeriksaan tiap 6 jam.</span>
+        <% } %>
+      </div>
+      <% if (sync.lastSweepDisplay) { %>
+        <p class="meta-line muted">Pemeriksaan terakhir: <%= sync.lastSweepDisplay %> · <%= sync.lastSweep.checked %> buyer dicek, <%= sync.lastSweep.changed %> dicabut<% if (sync.lastSweep.message) { %> · <span class="text-danger"><%= sync.lastSweep.message %></span><% } %></p>
+      <% } %>
+
+      <form method="post" action="/admin/bot/sync" class="form-inline sync-actions" data-confirm="Cek role Discord semua buyer sekarang dan cabut akses role yang sudah tidak dimiliki?" data-confirm-title="Sinkron Sekarang">
+        <button type="submit" class="btn btn-primary" <%= botStatus.ready ? '' : 'disabled' %>>Sinkron sekarang</button>
+        <label class="check-inline"><input type="checkbox" name="include_legacy" value="1"> Termasuk UID lama tanpa catatan role</label>
       </form>
+      <p class="field-hint">Cadangan di Discord: <code><%= botConfig.prefix %>sync @buyer</code> (satu buyer) atau <code><%= botConfig.prefix %>sync</code> (semua). Otomatis hanya menyentuh UID yang didaftarkan lewat <code><%= botConfig.prefix %>add</code>; UID lama/manual ikut kalau dicentang atau lewat <code><%= botConfig.prefix %>sync</code>.</p>
 
-      <div class="table-scroll">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Discord ID</th>
-              <th>Role</th>
-              <th>Username / Catatan</th>
-              <th class="num">UID Terpakai</th>
-              <th class="num">Maksimal UID</th>
-              <th class="col-actions">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% if (buyers.length === 0) { %>
-              <tr>
-                <td colspan="6">
-                  <div class="empty-state">
-                    <p>Belum ada data kuota buyer. Otomatis tercatat saat buyer pakai <code><%= botConfig.prefix %>add</code>.</p>
-                  </div>
-                </td>
-              </tr>
+      <% if (sync.events.length) { %>
+        <h3 class="sub-title">Riwayat pencabutan</h3>
+        <ul class="timeline sync-log">
+          <% sync.events.forEach(function (e) { %>
+            <li>
+              <span class="muted text-xs" title="<%= e.when %>"><%= e.ago %> · <%= e.source %></span>
+              <div>
+                <% if (e.discord_id) { %><strong><%= e.name || e.discord_id %></strong> <span class="muted mono text-xs"><%= e.discord_id %></span> — <% } %><%= e.reason %>
+                <% if (e.roles && e.roles.length) { %><br><span class="muted">Role:</span> <%= e.roles.join(', ') %><% } %>
+                <% if (e.uids && e.uids.length) { %> · <span class="muted">UID:</span> <% e.uids.forEach(function (u) { %><a class="mono" href="/admin/whitelist/<%= u %>"><%= u %></a> <% }) %><% } %>
+                <% if (e.scripts && e.scripts.length) { %><br><span class="muted">Script dicabut:</span> <span class="mono"><%= e.scripts.join(', ') %></span><% } %>
+                <% if (e.emptied) { %><br><span class="text-danger">⚠ <%= e.emptied %> UID tidak punya script lagi.</span><% } %>
+              </div>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+
+    <!-- 3. Pengaturan bot (jarang diubah) -->
+    <section class="panel panel-pad" id="settings">
+      <details class="settings-box">
+        <summary>
+          <span class="section-num">3</span>
+          <span><strong>Pengaturan bot</strong> <span class="muted">— prefix, role admin, script default. Jarang perlu diubah.</span></span>
+        </summary>
+        <form method="post" action="/admin/bot/config" class="form settings-box-body">
+          <div class="form-grid">
+            <div class="field-group">
+              <label class="field-label" for="bot-prefix">Prefix command</label>
+              <input id="bot-prefix" type="text" name="prefix" class="input-control mono" maxlength="5" value="<%= botConfig.prefix %>" placeholder="!">
+              <span class="field-hint">Huruf di depan command. <code>!</code> → <code>!add</code>, <code>!myuid</code>.</span>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="bot-admin-roles">Role admin tambahan (ID)</label>
+              <input id="bot-admin-roles" type="text" name="admin_role_ids" class="input-control mono" value="<%= botConfig.admin_role_ids.join(', ') %>" placeholder="123456789012345678">
+              <span class="field-hint">Role yang boleh pakai command admin, selain pemilik permission Administrator. Pisahkan dengan koma.</span>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="bot-buyer-roles">Role buyer tanpa script khusus (ID, opsional)</label>
+            <input id="bot-buyer-roles" type="text" name="buyer_role_ids" class="input-control mono" value="<%= botConfig.buyer_role_ids.join(', ') %>" placeholder="kosongkan kalau semua role sudah ada di Role → Script">
+            <span class="field-hint">Role di sini boleh <code><%= botConfig.prefix %>add</code> dan mendapat <strong>script default</strong> di bawah. Role yang sudah ada di bagian 1 tidak perlu diisi.</span>
+          </div>
+          <div class="field-group">
+            <span class="field-label">Script default</span>
+            <% if (scripts.length === 0) { %>
+              <p class="muted">Belum ada script Lua.</p>
+            <% } else { %>
+              <div class="script-picker-grid">
+                <% scripts.forEach(function (name) { %>
+                  <label class="script-check-card">
+                    <input type="checkbox" name="default_scripts" value="<%= name %>" <%= botConfig.default_scripts.includes(name) ? 'checked' : '' %>>
+                    <span class="script-check-name"><%= name %></span>
+                  </label>
+                <% }); %>
+              </div>
             <% } %>
-            <% buyers.forEach(function (b) { %>
-              <% b.quotas.forEach(function (q, i) { %>
-                <% const fId = 'quota-form-' + b.discord_id + '-' + (q.role_id || 'general'); %>
-                <tr>
-                  <td class="mono"><%= i === 0 ? b.discord_id : '' %>
-                    <form id="<%= fId %>" method="post" action="/admin/bot/max">
-                      <input type="hidden" name="discord_id" value="<%= b.discord_id %>">
-                      <% if (q.role_id) { %>
-                        <input type="hidden" name="role_id" value="<%= q.role_id %>">
-                      <% } %>
-                    </form>
-                  </td>
-                  <td><%= q.label %></td>
-                  <td>
-                    <input type="text" name="note" form="<%= fId %>" class="input-control input-compact" maxlength="200" value="<%= i === 0 ? b.note : '' %>" placeholder="Catatan">
-                  </td>
-                  <td class="num mono"><%= q.used %></td>
-                  <td class="num">
-                    <input type="number" name="max_uids" form="<%= fId %>" class="input-control mono input-quota-num" min="1" max="100" value="<%= q.max %>" required>
-                  </td>
-                  <td class="col-actions">
-                    <button type="submit" form="<%= fId %>" class="btn btn-sm btn-primary">Simpan</button>
-                  </td>
-                </tr>
-              <% }); %>
-            <% }); %>
-          </tbody>
-        </table>
-      </div>
+            <span class="field-hint">Hanya untuk role di kolom "Role buyer tanpa script khusus". Biasanya dikosongkan.</span>
+          </div>
+          <label class="uid-pick-item">
+            <input type="checkbox" name="auto_sync" value="1" <%= botConfig.auto_sync ? 'checked' : '' %>>
+            <span class="uid-pick-main"><span class="uid-pick-note"><strong>Sinkron role otomatis</strong> — cabut akses saat role Discord buyer hilang atau buyer keluar server.</span></span>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Simpan Pengaturan</button>
+          </div>
+        </form>
+      </details>
     </section>
   </main>
 </div>

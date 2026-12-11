@@ -1,0 +1,75 @@
+<%# Dokumentasi error bersama: dipakai /admin/loader-private/docs (isAdmin) dan /help (buyer). %>
+<% if (isAdmin) { %>
+<section class="docs-flow panel panel-pad">
+  <h2 class="panel-title">Alur loader</h2>
+  <div class="stage-flow" aria-label="Alur loader bertahap">
+    <div class="stage-step"><span class="stage-num">1</span><strong>Loader Publik</strong><span>File yang kamu jalankan. Membaca UID lalu meminta Loader Private.</span></div>
+    <div class="stage-arrow" aria-hidden="true">→</div>
+    <div class="stage-step"><span class="stage-num">2</span><strong>Loader Private</strong><span>Dibuat server khusus UID-mu. Kalau ada masalah, alasannya muncul di dialog game.</span></div>
+    <div class="stage-arrow" aria-hidden="true">→</div>
+    <div class="stage-step"><span class="stage-num">3</span><strong>Script</strong><span>Script milikmu diunduh lalu dijalankan.</span></div>
+  </div>
+</section>
+<% } %>
+
+<section class="panel panel-pad">
+  <h2 class="panel-title">Cek cepat sebelum lapor</h2>
+  <ol class="quick-checks">
+    <li><strong>Sudah masuk world?</strong> UID baru terbaca setelah karakter muncul di world.</li>
+    <li><strong>Error "jam tidak sinkron"?</strong> Nyalakan jam otomatis, atau minta admin mematikan cek jam device.</li>
+    <li><strong>VPN / DNS khusus mati?</strong> Ini penyebab paling umum "request timeout".</li>
+    <li><strong>Loader terbaru?</strong> Unduh ulang kalau admin baru mengganti loader.</li>
+    <li><strong>UID terdaftar?</strong> Cek di Discord: <code>!myuid</code>.</li>
+  </ol>
+</section>
+
+<section class="panel panel-pad">
+  <h2 class="panel-title">Daftar error</h2>
+  <div class="docs-toc">
+    <% Object.keys(catalog).forEach(function (code) { %><a class="chip" href="#<%= code %>"><%= code %></a><% }) %>
+  </div>
+  <div class="docs-list">
+    <% Object.keys(catalog).forEach(function (code) { const e = catalog[code]; %>
+      <article class="doc-entry" id="<%= code %>">
+        <header class="doc-head">
+          <h3><%= e.title %></h3>
+          <div class="doc-tags">
+            <code class="chip"><%= code %></code>
+            <span class="chip"><%= stageLabel[e.stage] || e.stage %></span>
+            <span class="chip <%= e.who === 'buyer' ? 'chip-ok' : '' %>">Yang bertindak: <%= whoLabel[e.who] || e.who %></span>
+          </div>
+        </header>
+        <p class="muted"><%= e.cause %></p>
+        <div class="doc-cols">
+          <div>
+            <h4>Yang bisa kamu lakukan</h4>
+            <ol><% e.buyer.forEach(function (t) { %><li><%= t %></li><% }) %></ol>
+          </div>
+          <% if (isAdmin) { %>
+            <div>
+              <h4>Perbaikan admin</h4>
+              <ol><% e.admin.forEach(function (t) { %><li><%= t %></li><% }) %></ol>
+            </div>
+          <% } %>
+        </div>
+        <% if (e.fallback) { %>
+          <p class="issue-fallback"><strong>Alternatif sementara:</strong> <%= e.fallback %><% if (!isAdmin) { %> Minta ke admin.<% } %></p>
+        <% } %>
+      </article>
+    <% }) %>
+  </div>
+</section>
+
+<section class="panel panel-pad">
+  <h2 class="panel-title">Alternatif sementara</h2>
+  <ul class="alt-list">
+    <li><strong>Loader Darurat</strong> — loader khusus UID-mu dari admin, berlaku 6–72 jam, timeout 60 detik, dan bisa memakai alamat server cadangan. Dipakai kalau Loader Publik terus timeout di jaringanmu.</li>
+    <li><strong>Ganti jaringan</strong> — WiFi ↔ data seluler, atau hotspot dari HP lain. Kalau berhasil di jaringan lain, masalahnya ada di ISP/DNS jaringan pertama.</li>
+    <li><strong>Loader lama</strong> — selama admin belum mengaktifkan "wajib bertahap", loader versi lama masih diterima. Minta ke admin kalau perlu.</li>
+  </ul>
+  <% if (isAdmin) { %>
+    <p class="muted">Buat Loader Darurat di <a href="/admin/loader-private#emergency">Loader Private → Loader Darurat</a>. Halaman ini versi admin; buyer melihat <a href="/help">/help</a> tanpa kolom perbaikan admin.</p>
+  <% } else { %>
+    <p class="muted">Masih gagal? Kirim screenshot dialog error (berisi UID dan kode) ke admin di Discord.</p>
+  <% } %>
+</section>

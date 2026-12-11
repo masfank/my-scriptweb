@@ -58,4 +58,15 @@ const buyerLimiter = rateLimit({
   },
 });
 
-module.exports = { verifyLimiter, loginLimiter, reportLimiter, configLimiter, buyerLimiter };
+/* Loader Publik → Private. Per IP; batas per UID ada di utils/stageSession. */
+const stageLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler(req, res) {
+    res.status(429).type('text/plain').send('ERROR:rate_limited');
+  },
+});
+
+module.exports = { stageLimiter, verifyLimiter, loginLimiter, reportLimiter, configLimiter, buyerLimiter };

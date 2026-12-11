@@ -8,9 +8,31 @@
 const asyncHandler = require('../middleware/asyncHandler');
 const store = require('../db/store');
 const { renderLoader } = require('../utils/loaderTemplate');
+const { renderPublicLoader } = require('../utils/stageLoader');
+const stageSession = require('../utils/stageSession');
 
 exports.show = asyncHandler(async (req, res) => {
   const data = await store.read();
+
+  const client0 = typeof req.query.client === 'string' ? req.query.client : 'cgt';
+
+  /* Loader Publik (bertahap): aman dibagikan, tidak berisi app_secret. */
+  if (req.query.auth === 'stage') {
+    try {
+      const out = renderPublicLoader({
+        client: client0,
+        baseUrl: typeof req.query.base === 'string' ? req.query.base : '',
+        stageKey: await stageSession.ensureStageKey(),
+        script: typeof req.query.script === 'string' ? req.query.script : 'auto',
+      });
+      res.type('text/plain');
+      res.set('Cache-Control', 'no-store');
+      res.set('Content-Disposition', `inline; filename="${client0 === 'bothax' ? 'loader-publik-bothax.lua' : 'loader-publik.lua'}"`);
+      return res.send(out);
+    } catch (err) {
+      return res.status(400).type('text/plain').send('ERROR:' + err.message);
+    }
+  }
 
   const authMode = req.query.auth === 'secret' ? 'secret' : 'token';
   const secret = authMode === 'secret' ? data.settings.app_secret || process.env.APP_SECRET || '' : '';

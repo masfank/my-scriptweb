@@ -416,8 +416,22 @@ function cleanBaseOrigin(raw) {
 function syncAuthModeUi() {
   if (!genAuthMode) return 'token';
   const appSecret = genAuthMode.dataset.appSecret || '';
-  const authMode = genAuthMode.value === 'secret' && appSecret ? 'secret' : 'token';
-  if (genTokenGroup) genTokenGroup.hidden = authMode === 'secret';
+  const v = genAuthMode.value;
+  const authMode = v === 'stage' ? 'stage' : v === 'secret' && appSecret ? 'secret' : 'token';
+  if (genTokenGroup) genTokenGroup.hidden = authMode !== 'token';
+  if (genMode) {
+    /* loader bertahap punya satu format; pilihan obfuscation hanya untuk loader lama */
+    const modeGroup = genMode.closest('.field-group');
+    if (modeGroup) modeGroup.hidden = authMode === 'stage';
+  }
+  const hint = document.getElementById('gen-auth-hint');
+  if (hint) {
+    hint.textContent = {
+      stage: 'Satu file untuk semua buyer. Tidak berisi secret; server membuat loader private sekali pakai per UID.',
+      secret: 'Loader lama: secret global ada di dalam file. Kalau dibongkar, secret bisa dipakai menarik script UID lain.',
+      token: 'Loader lama per buyer: token terkunci ke UID pertama yang memakainya.',
+    }[authMode];
+  }
   return authMode;
 }
 
@@ -451,7 +465,8 @@ function syncClientModeUi() {
     modeHint.textContent = hints[genMode.value] || '';
   }
   const fnameEl = document.querySelector('#modal-loader-gen .code-filename');
-  if (fnameEl) fnameEl.textContent = client === 'bothax' ? 'loader-bothax.lua' : 'loader.lua';
+  const isStage = genAuthMode && genAuthMode.value === 'stage';
+  if (fnameEl) fnameEl.textContent = (isStage ? 'loader-publik' : 'loader') + (client === 'bothax' ? '-bothax' : '') + '.lua';
   return client;
 }
 
@@ -986,3 +1001,58 @@ if (discordRolePicker) {
 }
 
 refreshFilter();
+
+/* Jam WIB live di sidebar — semua waktu panel memakai Asia/Jakarta. */
+(function wibClock() {
+  const els = document.querySelectorAll('[data-wib-clock]');
+  if (els.length === 0) return;
+  const fmt = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const tick = () => {
+    const text = fmt.format(new Date()).replace(/\./g, ':') + ' WIB';
+    for (const el of els) el.textContent = text;
+  };
+  tick();
+  setInterval(tick, 1000);
+})();
+
+/* Menu "Lainnya": tutup saat klik di luar, Escape, atau setelah memilih item. */
+(function menus() {
+  const all = () => document.querySelectorAll('details.menu[open]');
+  document.addEventListener('click', (e) => {
+    for (const m of all()) {
+      if (!m.contains(e.target) || e.target.closest('.menu-item')) m.open = false;
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') for (const m of all()) m.open = false;
+  });
+})();
+
+/* Panduan per halaman: ingat kalau admin menutupnya (per halaman, per browser). */
+(function pageGuides() {
+  for (const el of document.querySelectorAll('details.page-guide[data-guide]')) {
+    const key = 'guide-closed:' + el.dataset.guide;
+    try {
+      if (localStorage.getItem(key) === '1') el.open = false;
+    } catch {
+      /* storage diblokir: biarkan terbuka */
+    }
+    el.addEventListener('toggle', () => {
+      try {
+        if (el.open) localStorage.removeItem(key);
+        else localStorage.setItem(key, '1');
+      } catch {
+        /* abaikan */
+      }
+    });
+  }
+})();

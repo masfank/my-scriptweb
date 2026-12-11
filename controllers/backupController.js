@@ -1,8 +1,11 @@
 'use strict';
 
+const { wibDate } = require('../utils/time');
+
 const crypto = require('crypto');
 const store = require('../db/store');
 const asyncHandler = require('../middleware/asyncHandler');
+const partners = require('../utils/partners');
 const { MAX_CONFIG_LEN } = require('../utils/webConfig');
 const { normalizeClient, inferScriptClient } = require('../utils/scriptClient');
 
@@ -49,7 +52,7 @@ exports.exportAll = asyncHandler(async (req, res) => {
     });
   }
 
-  const dateTag = new Date().toISOString().slice(0, 10);
+  const dateTag = wibDate();
   res.setHeader('Content-Disposition', `attachment; filename="script-web-backup-${dateTag}.json"`);
   return res.json({
     type: 'script-web-universal-backup',
@@ -65,6 +68,11 @@ exports.exportAll = asyncHandler(async (req, res) => {
       app_secret: data.settings.app_secret || '',
       discord_webhook: data.settings.discord_webhook || '',
       bot_config: data.settings.bot_config || {},
+      /* token GitHub mitra tidak ikut backup: isi ulang di halaman Mitra setelah import */
+      partners: Object.fromEntries(Object.entries(data.settings.partners || {}).map(([id, p]) => {
+        const { token, token_updated_at, ...rest } = p;
+        return [id, rest];
+      })),
     },
   });
 });
@@ -323,7 +331,30 @@ exports.importAll = asyncHandler(async (req, res) => {
           admin_role_ids: cleanRoles(bc.admin_role_ids),
           default_scripts: cleanScripts(bc.default_scripts),
           role_scripts: cleanRoleScripts,
+          ...(bc.auto_sync === false ? { auto_sync: false } : {}),
         };
+      }
+      /* Mitra: konfigurasi dibersihkan lewat sanitizeConfig, daftar UID disinkron ulang otomatis */
+      const ps = parsed.settings.partners;
+      if (ps && typeof ps === 'object' && !Array.isArray(ps)) {
+        db.settings.partners = { ...(db.settings.partners || {}) };
+        for (const [id, raw] of Object.entries(ps)) {
+          if (!partners.ID_RE.test(id) || !raw || typeof raw !== 'object') continue;
+          if (db.settings.partners[id] && !overwrite) continue;
+          const { errors, config } = partners.sanitizeConfig({
+            ...raw,
+            enabled: raw.enabled !== false,
+            scripts: (Array.isArray(raw.scripts) ? raw.scripts : []).map((s) => (s && s.path ? `${s.name}=${s.path}` : s && s.name)).filter(Boolean).join('\n'),
+          });
+          if (errors.length) continue;
+          const uids = {};
+          for (const [uid, rec] of Object.entries(raw.uids && typeof raw.uids === 'object' ? raw.uids : {})) {
+            if (/^\d{1,19}$/.test(uid)) uids[uid] = rec && typeof rec === 'object' ? { ...(rec.name ? { name: String(rec.name).slice(0, 64) } : {}), ...(rec.expires ? { expires: String(rec.expires) } : {}) } : {};
+          }
+          /* token tidak ada di backup: pertahankan token yang sudah tersimpan di server ini */
+          const keep = db.settings.partners[id] && db.settings.partners[id].token;
+          db.settings.partners[id] = { ...config, uids, synced_at: '', ...(keep ? { token: keep } : {}) };
+        }
       }
     }
   });

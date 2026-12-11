@@ -1,0 +1,313 @@
+<%- include('partials/head', { title: title }) %>
+<div class="app-shell">
+  <%- include('partials/nav', { admin: admin, active: 'loader-private' }) %>
+
+  <main class="main-content">
+    <%- include('partials/banner', { msg: msg, err: err }) %>
+
+    <header class="page-bar">
+      <div class="page-bar-title">
+        <h1>Loader Private</h1>
+        <p class="page-bar-sub">Deteksi kenapa loader buyer gagal, perbaiki dari sini, atau beri Loader Darurat sementara.</p>
+      </div>
+      <div class="page-bar-actions">
+        <a class="btn" href="/admin/loader-private/docs">Panduan Error</a>
+        <a class="btn" href="/help" target="_blank" rel="noopener">Halaman Bantuan Buyer ↗</a>
+      </div>
+    </header>
+
+    <%- include('partials/page_guide', { guideKey: 'loader-private' }) %>
+
+    <section class="metric-strip" aria-label="Ringkasan 24 jam">
+      <div class="metric-item">
+        <span class="metric-label"><span class="status-dot"></span> Berhasil (24 jam)</span>
+        <span class="metric-val is-ok"><%= stats.ok %></span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">Gagal (24 jam)</span>
+        <span class="metric-val <%= stats.fail ? 'is-danger' : '' %>"><%= stats.fail %></span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">Tiket aktif</span>
+        <span class="metric-val"><%= stats.tickets %></span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">UID dibatasi / IP dipantau</span>
+        <span class="metric-val <%= (stats.limited + stats.ipWatch) ? 'is-warn' : '' %>"><%= stats.limited %> / <%= stats.ipWatch %></span>
+      </div>
+    </section>
+
+    <% if (!stageEnabled) { %>
+      <div class="banner banner-warn"><div class="banner-body">Loader bertahap sedang <strong>mati</strong>. Semua Loader Publik akan ditolak. Aktifkan di <a href="/admin/secret">Keamanan Loader</a>.</div></div>
+    <% } %>
+
+    <!-- Diagnosa UID -->
+    <section class="panel panel-pad">
+      <h2 class="panel-title">Diagnosa UID</h2>
+      <form method="get" action="/admin/loader-private" class="diag-search">
+        <input type="text" name="uid" class="input-control mono" inputmode="numeric" pattern="\d{1,19}" placeholder="UID buyer, mis. 976115" value="<%= uid %>" aria-label="UID buyer" required>
+        <button class="btn btn-primary" type="submit">Cek</button>
+      </form>
+
+      <% if (diagnosis) { %>
+        <div class="diag-grid">
+          <ol class="diag-steps" aria-label="Pemeriksaan alur loader">
+            <% diagnosis.steps.forEach(function (s) { %>
+              <li class="diag-step is-<%= s.state %>">
+                <span class="diag-icon" aria-hidden="true"><%= s.state === 'ok' ? '✓' : s.state === 'fail' ? '✕' : '!' %></span>
+                <div>
+                  <strong><%= s.name %></strong>
+                  <span class="diag-detail"><%= s.detail %></span>
+                </div>
+              </li>
+            <% }) %>
+          </ol>
+
+          <div class="diag-side">
+            <% if (diagnosis.issue) { const i = diagnosis.issue; %>
+              <div class="issue-card">
+                <div class="issue-head">
+                  <span class="badge badge-banned"><%= i.code %></span>
+                  <span class="chip"><%= stageLabel[i.stage] || i.stage %></span>
+                  <span class="chip">Tindakan: <%= whoLabel[i.who] || i.who %></span>
+                </div>
+                <h3><%= i.title %></h3>
+                <p class="muted"><%= i.cause %></p>
+                <% if (i.admin && i.admin.length) { %>
+                  <h4>Perbaikan admin</h4>
+                  <ol><% i.admin.forEach(function (t) { %><li><%= t %></li><% }) %></ol>
+                <% } %>
+                <% if (i.buyer && i.buyer.length) { %>
+                  <h4>Kirim ke buyer</h4>
+                  <ol><% i.buyer.forEach(function (t) { %><li><%= t %></li><% }) %></ol>
+                  <button type="button" class="btn btn-sm" data-copy="<%= 'Loader gagal: ' + i.title + '\n' + i.buyer.map(function (t, n) { return (n + 1) + '. ' + t; }).join('\n') + '\nPanduan: ' + defaultBase + '/help#' + i.code %>">Salin pesan untuk buyer</button>
+                <% } %>
+                <% if (i.fallback) { %>
+                  <p class="issue-fallback"><strong>Alternatif sementara:</strong> <%= i.fallback %></p>
+                <% } %>
+
+                <% if (i.fix === 'unban' && diagnosis.entry) { %>
+                  <form method="post" action="/admin/loader-private/fix" class="issue-fix">
+                    <input type="hidden" name="action" value="unban"><input type="hidden" name="uid" value="<%= diagnosis.uid %>">
+                    <button class="btn btn-primary" type="submit">Unban UID <%= diagnosis.uid %></button>
+                  </form>
+                <% } else if (i.fix === 'reset_limits') { %>
+                  <form method="post" action="/admin/loader-private/fix" class="issue-fix">
+                    <input type="hidden" name="action" value="reset_limits"><input type="hidden" name="uid" value="<%= diagnosis.uid %>">
+                    <button class="btn btn-primary" type="submit">Reset batas UID &amp; IP</button>
+                  </form>
+                <% } else if (i.fix === 'bind' && diagnosis.entry && rules.length) { %>
+                  <form method="post" action="/admin/loader-private/fix" class="issue-fix form-inline">
+                    <input type="hidden" name="action" value="bind"><input type="hidden" name="uid" value="<%= diagnosis.uid %>">
+                    <select name="role_id" class="input-control" aria-label="Role">
+                      <% rules.forEach(function (r) { %><option value="<%= r.role_id %>"><%= r.label %> — <%= r.scripts.join(', ') %></option><% }) %>
+                    </select>
+                    <label class="check-inline"><input type="checkbox" name="force" value="1"> abaikan kuota</label>
+                    <button class="btn btn-primary" type="submit">Ikat role</button>
+                  </form>
+                <% } else if (i.fix === 'register' && rules.length) { %>
+                  <form method="post" action="/admin/loader-private/fix" class="issue-fix form-stack">
+                    <input type="hidden" name="action" value="register"><input type="hidden" name="uid" value="<%= diagnosis.uid %>">
+                    <input type="text" name="discord_id" class="input-control mono" placeholder="Discord User ID buyer" pattern="\d{15,22}" required aria-label="Discord User ID">
+                    <select name="role_id" class="input-control" aria-label="Role">
+                      <% rules.forEach(function (r) { %><option value="<%= r.role_id %>"><%= r.label %> — <%= r.scripts.join(', ') %></option><% }) %>
+                    </select>
+                    <button class="btn btn-primary" type="submit">Daftarkan UID <%= diagnosis.uid %></button>
+                  </form>
+                <% } else if (i.fix === 'emergency' && diagnosis.entry) { %>
+                  <a class="btn btn-primary issue-fix" href="#emergency">Buat Loader Darurat ↓</a>
+                <% } %>
+              </div>
+            <% } else { %>
+              <div class="issue-card is-ok">
+                <h3>Tidak ada masalah terdeteksi</h3>
+                <p class="muted">Semua pemeriksaan lolos<% if (diagnosis.lastOkDisplay) { %> dan script terakhir berhasil diambil <%= diagnosis.lastOkDisplay %><% } %>.</p>
+              </div>
+            <% } %>
+            <% if (diagnosis.entry) { %>
+              <dl class="kv">
+                <dt>Pemilik</dt><dd class="mono"><%= diagnosis.entry.discord_id || '—' %></dd>
+                <dt>Nama char</dt><dd><%= diagnosis.entry.char_name || '—' %></dd>
+                <dt>Role</dt><dd><%= diagnosis.roles.join(', ') || 'Umum' %></dd>
+                <dt>IP dipakai</dt><dd class="mono"><%= diagnosis.ipsUsed.slice(0, 4).join(', ') || '—' %></dd>
+              </dl>
+            <% } %>
+          </div>
+        </div>
+
+        <h3 class="sub-title">Riwayat UID <%= diagnosis.uid %></h3>
+        <% if (diagnosis.recent.length === 0) { %>
+          <p class="muted">Belum ada request. Kalau buyer melapor timeout, request tidak pernah sampai server → masalah jaringan device / base URL.</p>
+        <% } else { %>
+          <ul class="timeline">
+            <% diagnosis.recent.forEach(function (l) { %>
+              <li class="<%= l.result === 'ok' ? 'is-ok' : 'is-fail' %>">
+                <span class="timeline-time mono"><%= l.when %></span>
+                <span class="timeline-body">
+                  <strong><%= l.result === 'ok' ? 'OK' : (l.issue ? l.issue.title : l.result) %></strong>
+                  <span class="muted"><%= l.script && l.script.charAt(0) !== '_' ? l.script : ({ _stage: 'loader publik', _list: 'daftar script', _verify: 'verifikasi', _report: 'laporan device' }[l.script] || '') %><% if (l.via) { %> · <%= l.via %><% } %><% if (l.ip) { %> · <%= l.ip %><% } %><% if (l.detail) { %> · <%= l.detail %><% } %></span>
+                </span>
+              </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      <% } %>
+    </section>
+
+    <!-- Error 24 jam -->
+    <section class="panel panel-pad">
+      <h2 class="panel-title">Error 24 jam terakhir</h2>
+      <% if (issueGroups.length === 0) { %>
+        <p class="muted">Tidak ada error. 🎉</p>
+      <% } else { %>
+        <div class="issue-list">
+          <% issueGroups.forEach(function (g) { %>
+            <details class="issue-row">
+              <summary>
+                <span class="issue-count"><%= g.count %>×</span>
+                <span class="issue-title"><%= g.issue.title %></span>
+                <span class="chip"><%= stageLabel[g.issue.stage] || g.issue.stage %></span>
+                <span class="muted issue-meta"><%= g.uidCount %> UID · terakhir <%= g.lastAgo %></span>
+              </summary>
+              <div class="issue-body">
+                <p class="muted"><%= g.issue.cause %></p>
+                <% if (g.issue.admin && g.issue.admin.length) { %><p><strong>Admin:</strong> <%= g.issue.admin.join(' ') %></p><% } %>
+                <% if (g.issue.buyer && g.issue.buyer.length) { %><p><strong>Buyer:</strong> <%= g.issue.buyer.join(' ') %></p><% } %>
+                <div class="chip-list">
+                  <% g.uids.forEach(function (u) { %><a class="chip" href="/admin/loader-private?uid=<%= u %>"><%= u %></a><% }) %>
+                </div>
+              </div>
+            </details>
+          <% }) %>
+        </div>
+      <% } %>
+    </section>
+
+    <!-- Loader Darurat -->
+    <section class="panel panel-pad" id="emergency">
+      <h2 class="panel-title">Loader Darurat (alternatif sementara)</h2>
+      <p class="muted">Untuk buyer yang terus gagal: loader khusus satu UID, berlaku sementara, timeout lebih panjang, tidak kena batas UID, dan bisa memakai <strong>base URL alternatif</strong> (mis. domain Railway asli kalau custom domain diblokir ISP buyer).</p>
+      <form method="post" action="/admin/loader-private/emergency" class="form">
+        <div class="form-grid">
+          <div class="field-group">
+            <label class="field-label" for="em-uid">UID</label>
+            <input id="em-uid" name="uid" class="input-control mono" inputmode="numeric" pattern="\d{1,19}" value="<%= uid %>" required>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="em-base">Base URL alternatif (opsional)</label>
+            <input id="em-base" name="base" class="input-control mono" placeholder="<%= defaultBase %>">
+            <span class="field-hint">Kosong = base URL panel ini.</span>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="em-hours">Berlaku</label>
+            <select id="em-hours" name="hours" class="input-control">
+              <option value="6">6 jam</option>
+              <option value="24" selected>24 jam</option>
+              <option value="72">3 hari (maks)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="em-timeout">Timeout per percobaan</label>
+            <select id="em-timeout" name="timeout" class="input-control">
+              <option value="30000">30 detik</option>
+              <option value="60000" selected>60 detik</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="em-note">Catatan</label>
+          <input id="em-note" name="note" class="input-control" maxlength="120" placeholder="mis. timeout di jaringan Telkomsel">
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Buat Loader Darurat</button>
+        </div>
+      </form>
+
+      <% if (emergencies.length) { %>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>UID</th><th>Berlaku s/d</th><th>Dipakai</th><th>Base</th><th>Catatan</th><th class="col-actions">Aksi</th></tr></thead>
+            <tbody>
+              <% emergencies.forEach(function (e) { %>
+                <tr>
+                  <td class="mono"><a href="/admin/loader-private?uid=<%= e.uid %>"><%= e.uid %></a></td>
+                  <td><% if (e.expired) { %><span class="badge badge-banned"><%= e.revoked ? 'dicabut' : 'kedaluwarsa' %></span><% } else { %><%= e.expiresDisplay %><% } %></td>
+                  <td><%= e.uses || 0 %>× · <span class="muted"><%= e.lastUsedAgo %></span></td>
+                  <td class="mono muted"><%= e.base || 'default' %></td>
+                  <td><%= e.note || '—' %></td>
+                  <td class="col-actions">
+                    <% if (!e.expired) { %>
+                      <a class="btn btn-sm" href="/admin/loader-private/emergency/<%= e.id %>.lua">CGT .lua</a>
+                      <a class="btn btn-sm" href="/admin/loader-private/emergency/<%= e.id %>.lua?client=bothax">Bothax .lua</a>
+                      <form method="post" action="/admin/loader-private/emergency/<%= e.id %>/revoke" class="inline-form">
+                        <input type="hidden" name="uid" value="<%= uid %>">
+                        <button class="btn btn-sm btn-danger-ghost" type="submit">Cabut</button>
+                      </form>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+        <div class="uid-cards">
+          <% emergencies.forEach(function (e) { %>
+            <div class="uid-card">
+              <div class="uid-card-head">
+                <code class="mono uid-code"><%= e.uid %></code>
+                <% if (e.expired) { %><span class="badge badge-banned"><%= e.revoked ? 'dicabut' : 'kedaluwarsa' %></span><% } else { %><span class="badge badge-active">aktif</span><% } %>
+              </div>
+              <div class="uid-card-meta"><span>s/d <%= e.expiresDisplay %></span><span><%= e.uses || 0 %>× dipakai</span></div>
+              <% if (!e.expired) { %>
+                <div class="row-actions">
+                  <a class="btn btn-sm" href="/admin/loader-private/emergency/<%= e.id %>.lua">CGT</a>
+                  <a class="btn btn-sm" href="/admin/loader-private/emergency/<%= e.id %>.lua?client=bothax">Bothax</a>
+                  <form method="post" action="/admin/loader-private/emergency/<%= e.id %>/revoke" class="inline-form">
+                    <input type="hidden" name="uid" value="<%= uid %>">
+                    <button class="btn btn-sm btn-danger-ghost" type="submit">Cabut</button>
+                  </form>
+                </div>
+              <% } %>
+            </div>
+          <% }) %>
+        </div>
+      <% } %>
+    </section>
+
+    <!-- Batas aktif -->
+    <section class="panel panel-pad">
+      <h2 class="panel-title">Batas &amp; tiket aktif</h2>
+      <div class="limits-grid">
+        <div>
+          <h3 class="sub-title">UID mendekati batas (10 menit)</h3>
+          <% if (snap.uidHits.length === 0) { %><p class="muted">—</p><% } %>
+          <ul class="plain-list">
+            <% snap.uidHits.slice(0, 10).forEach(function (h) { %>
+              <li><a class="mono" href="/admin/loader-private?uid=<%= h.uid %>"><%= h.uid %></a> <span class="<%= h.limited ? 'text-danger' : 'muted' %>"><%= h.count %>/<%= h.limit %></span></li>
+            <% }) %>
+          </ul>
+        </div>
+        <div>
+          <h3 class="sub-title">Pantauan IP (tidak diblokir)</h3>
+          <p class="muted text-xs">IP yang dipakai beberapa pemilik berbeda dalam 30 menit. Bisa wajar (WiFi/warnet bersama) atau tanda berbagi akun — kamu yang menilai, lalu <em>Ban</em> UID dari diagnosa bila perlu.</p>
+          <% if (snap.ipWatch.length === 0) { %><p class="muted">—</p><% } %>
+          <ul class="plain-list">
+            <% snap.ipWatch.forEach(function (b) { %>
+              <li><span class="mono"><%= b.ip %></span> <span class="muted">(<%= b.owners.length %> pemilik)</span><br>
+                <% b.uids.forEach(function (u) { %><a class="mono" href="/admin/loader-private?uid=<%= u %>"><%= u %></a> <% }) %>
+              </li>
+            <% }) %>
+          </ul>
+        </div>
+        <div>
+          <h3 class="sub-title">Tiket aktif</h3>
+          <% if (snap.activeTickets.length === 0) { %><p class="muted">—</p><% } %>
+          <ul class="plain-list">
+            <% snap.activeTickets.slice(0, 10).forEach(function (t) { %><li><span class="mono"><%= t.uid %></span> <span class="muted"><%= t.script %> · <%= t.expiresIn %> dtk</span></li><% }) %>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<%- include('partials/foot') %>
